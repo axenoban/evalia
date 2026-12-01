@@ -92,7 +92,7 @@ select is((select (e->>'units')::int||'|'||(e->>'from_client')||'|'||(e->>'pendi
  '12|false|360','historial con prendas, origen y saldo');
 create temp table al on commit drop as select public.get_evalia_alerts() v;
 select ok((select (v->>'payments_to_review')::int>=5 and (v->>'link_requests')::int>=3
- and exists(select 1 from jsonb_array_elements(v->'low_stock') e where e->>'model_id'='b1020000-0000-4000-8000-000000000042' and (e->>'available')::int=6)) from al),
+ and exists(select 1 from jsonb_array_elements(v->'low_stock') e where e->>'model_id'='b1020000-0000-4000-8000-000000000042' and (e->>'available')::int=6) from al),
  'alertas: pagos por verificar, solicitudes y stock bajo');
 reset role;
 select * from finish();
