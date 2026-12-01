@@ -19,4 +19,7 @@ const dmSans=DM_Sans({subsets:['latin'],display:'swap',variable:'--font-dm-sans'
 const manrope=Manrope({subsets:['latin'],display:'swap',variable:'--font-manrope'});
 
 export const metadata={title:'EVALIA · Gestión comercial',description:'Panel operativo de catálogo, clientes y pedidos confirmados.'};
-export default function RootLayout({children}){return <html lang="es" className={dmSans.variable+' '+manrope.variable}><body>{children}</body></html>;}
+// Antes de pintar: si hay una sesión guardada de Supabase (o un enlace de recuperación), el inicio muestra
+// «Verificando…»; si no, muestra el formulario de ingreso sin esperar a que cargue la aplicación.
+const BOOT_SESSION="try{if(Object.keys(localStorage).some(function(k){return /^sb-.+-auth-token$/.test(k)})||/access_token|type=recovery/.test(location.hash))document.documentElement.classList.add('ev-has-session')}catch(e){}";
+export default function RootLayout({children}){return <html lang="es" className={dmSans.variable+' '+manrope.variable} suppressHydrationWarning><head><script dangerouslySetInnerHTML={{__html:BOOT_SESSION}}/></head><body>{children}</body></html>;}

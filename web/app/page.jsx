@@ -14,8 +14,10 @@ import { useRecordList, useServerOrderList, RecordListControls, ListPager } from
 import {inspectAdminMfa,withOwnerReauthentication} from '../lib/mfa-client.js';
 import MfaGate from './mfa-gate.jsx';
 import {writeThenRefresh,CONFIRMED_REFRESH_WARNING} from '../lib/write-confirmation.js';
-import AdminAccounts from './admin-accounts.jsx';
-import OwnerStats from './owner-stats.jsx';
+import dynamic from 'next/dynamic';
+// Paquete 4 (guía, punto 22): módulos exclusivos del administrador global se descargan solo al abrirlos.
+const AdminAccounts=dynamic(()=>import('./admin-accounts.jsx'),{ssr:false,loading:()=><p role="status" className="small-note">Cargando usuarios…</p>});
+const OwnerStats=dynamic(()=>import('./owner-stats.jsx'),{ssr:false,loading:()=><p role="status" className="small-note">Cargando estadísticas…</p>});
 import {BrandMark,UiIcon} from './brand.jsx';
 import {ConfirmationProvider,useConfirmation} from './confirmation-dialog.jsx';
 import { buildOrderWhatsAppMessage } from '../lib/order-whatsapp.js';
@@ -1581,7 +1583,9 @@ function MobileNav({menu,tab,onNavigate}){
   </div>}
  </nav>;
 }
-function Login({onLogin,onRetryLogout,logoutPending,busy,error}){
+// booting: vista inicial (HTML estático) mientras carga la aplicación. Se ve el formulario de inmediato
+// (Paquete 4: LCP del inicio) pero no se puede escribir ni enviar hasta que la app esté lista.
+function Login({onLogin,onRetryLogout,logoutPending,busy,error,booting=false}){
  const [showPassword,setShowPassword]=useState(false);
  return <main className="login-screen"><section className="login-card">
   <div className="brand brand-large"><BrandMark/><div><b>EVALIA</b><small>GESTIÓN COMERCIAL</small></div></div>
@@ -1595,10 +1599,10 @@ function Login({onLogin,onRetryLogout,logoutPending,busy,error}){
     onLogin(String(values.get('email')||'').trim(),String(values.get('password')||''));
    }}>
    <Field title="Correo del administrador"><input id="evalia-login-email" type="email" name="email" required autoComplete="username"
-    autoCapitalize="none" spellCheck={false} placeholder="Correo de acceso…"/></Field>
+    autoCapitalize="none" spellCheck={false} placeholder="Correo de acceso…" readOnly={booting}/></Field>
    <Field title="Contraseña"><input id="evalia-login-password" type={showPassword?'text':'password'} name="password" required autoComplete="current-password"
-    autoCapitalize="none" spellCheck={false} placeholder="Contraseña…"/></Field>
-   <button className="button button-ghost" type="button" aria-controls="evalia-login-password" aria-pressed={showPassword}
+    autoCapitalize="none" spellCheck={false} placeholder="Contraseña…" readOnly={booting}/></Field>
+   <button className="button button-ghost" type="button" aria-controls="evalia-login-password" aria-pressed={showPassword} disabled={booting}
     onClick={()=>setShowPassword(v=>!v)}>{showPassword?'Ocultar contraseña':'Mostrar contraseña'}</button>
    {error&&<p role="alert" className="form-error">{error}</p>}
    <button className="button button-primary full" disabled={busy||logoutPending} type="submit">{busy?'Verificando…':'Entrar al panel'}</button>
@@ -1941,7 +1945,10 @@ function EvaliaWorkspace(){
   <p>La aplicación operativa no tiene conexión a Supabase. La base ya está inicializada. Configura <code>NEXT_PUBLIC_SUPABASE_URL</code> y <code>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code> en <code>web/.env.local</code>, usando únicamente la clave pública de tu proyecto. Después inicia sesión como administrador autorizado.</p>
   <p>No se mostrarán datos ficticios como si fueran operaciones reales.</p>
  </section></main>;
- if(!ready)return <main className="loading">Verificando acceso administrativo…</main>;
+ // Mientras se verifica la sesión: quien no tiene sesión guardada ve el formulario desde el HTML inicial;
+ // quien sí la tiene ve «Verificando…» (el script de layout marca <html> antes de pintar).
+ if(!ready)return <><main className="loading ev-boot-checking">Verificando acceso administrativo…</main>
+  <div className="ev-boot-login"><Login booting onLogin={()=>{}} onRetryLogout={()=>{}} logoutPending={false} busy error=""/></div></>;
  if(!authenticated&&mfaGate)return <MfaGate key={mfaGate.identity+':'+mfaGate.step} db={db} identity={mfaGate.identity} step={mfaGate.step} factors={mfaGate.factors} onVerified={finishMfa} onCancel={logout}/>;
  if(!authenticated)return forbidden?<main className="setup-screen"><section className="setup-card">
   <h1>Acceso restringido</h1><p>La cuenta no figura como administradora de EVALIA.</p>

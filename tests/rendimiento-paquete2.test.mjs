@@ -40,3 +40,21 @@ test('subida optimizada, miniatura no bloqueante, limpieza y botón para fotos a
  assert.match(page,/Optimizar fotos para clientes/);
  assert.match(page,/m\.is_active&&m\.image_path&&m\.fullImageUrl&&!m\.thumbUrl/);
 });
+
+test('paquete 4: inicio visible desde el HTML, módulos del propietario diferidos y estado de pedidos por lote',()=>{
+ const page=read('web/app/page.jsx');
+ assert.match(page,/if\(!ready\)return <><main className="loading ev-boot-checking">Verificando acceso administrativo…<\/main>/);
+ assert.match(page,/<Login booting onLogin=\{\(\)=>\{\}\} onRetryLogout=\{\(\)=>\{\}\} logoutPending=\{false\} busy error=""\/>/);
+ assert.match(page,/readOnly=\{booting\}/);
+ assert.match(page,/const OwnerStats=dynamic\(\(\)=>import\('\.\/owner-stats\.jsx'\)/);
+ assert.match(page,/const AdminAccounts=dynamic\(\(\)=>import\('\.\/admin-accounts\.jsx'\)/);
+ const layout=read('web/app/layout.jsx');
+ assert.match(layout,/\/\^sb-\.\+-auth-token\$\//);
+ assert.match(layout,/classList\.add\('ev-has-session'\)/);
+ assert.match(read('web/app/visual-symmetry.css'),/html\.ev-has-session \.ev-boot-login\{display:none\}/);
+ const sql=read('supabase/migrations/20261201100000_pedidos_estado_lote.sql');
+ assert.match(sql,/security invoker/);
+ assert.match(sql,/public\.get_evalia_order_finance\(q\.id\),'delivery',public\.get_evalia_order_delivery\(q\.id\)/);
+ assert.match(sql,/cardinality\(p_order_ids\)>100/);
+ assert.doesNotMatch(sql,/to anon/);
+});

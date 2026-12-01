@@ -81,3 +81,8 @@
 /* 8. Pagos: el contador queda alineado con el filtro de estado. */
 .toolbar:has(>label.field){align-items:flex-end}
 .toolbar:has(>label.field)>.muted{padding-bottom:12px}
+
+/* Paquete 4: vista inicial del inicio según haya o no sesión guardada (marcada en <html> antes de pintar). */
+.ev-boot-checking{display:none}
+html.ev-has-session .ev-boot-checking{display:grid}
+html.ev-has-session .ev-boot-login{display:none}

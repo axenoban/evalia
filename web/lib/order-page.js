@@ -63,6 +63,37 @@ export async function loadDashboardOrderLines(db,orders,signal){
  const top=orders.filter(o=>o.status==='active'&&!o.archived_at).slice(0,5).map(o=>o.id);
  return rowsByIds(db,'order_lines',LINE_COLUMNS,'order_id',top,['id'],signal);
 }
+// Paquete 4: saldo y entrega de toda la página en una llamada (get_evalia_orders_status, máx. 100 pedidos).
+// Si la función aún no existe en un entorno (migración pendiente), se usa la consulta anterior por pedido.
+export const ORDER_STATUS_BATCH=100;
+export async function loadOrderStatus(db,ids,signal){
+ const financeEntries=[],deliveryEntries=[];
+ for(let i=0;i<ids.length;i+=ORDER_STATUS_BATCH){
+  if(signal?.aborted)throw Error('Consulta cancelada');
+  const batch=ids.slice(i,i+ORDER_STATUS_BATCH);
+  let q=db.rpc('get_evalia_orders_status',{p_order_ids:batch});if(signal)q=q.abortSignal(signal);
+  const r=await q;
+  if(r.error&&(r.error.code==='PGRST202'||r.error.code==='42883')){await loadOrderStatusOneByOne(db,batch,signal,financeEntries,deliveryEntries);continue;}
+  const data=checked(r,'Saldo y entrega de pedidos');
+  for(const id of batch){
+   const row=data?.[id];
+   if(!row?.finance||!row?.delivery)throw Error('Saldo del pedido incompleto; actualiza para reintentar.');
+   financeEntries.push([id,row.finance]);deliveryEntries.push([id,row.delivery]);
+  }
+ }
+ return {financeEntries,deliveryEntries};
+}
+// Forma anterior (2 llamadas por pedido, concurrencia acotada a 10): solo como respaldo.
+async function loadOrderStatusOneByOne(db,ids,signal,financeEntries,deliveryEntries){
+ for(let i=0;i<ids.length;i+=10){
+  if(signal?.aborted)throw Error('Consulta cancelada');
+  await Promise.all(ids.slice(i,i+10).map(async id=>{
+   const rpc=(name)=>{let q=db.rpc(name,{p_order_id:id});return signal?q.abortSignal(signal):q;};
+   const [f,d]=await Promise.all([rpc('get_evalia_order_finance'),rpc('get_evalia_order_delivery')]);
+   financeEntries.push([id,checked(f,'Saldo del pedido')]);deliveryEntries.push([id,checked(d,'Retiro del pedido')]);
+  }));
+ }
+}
 const EMPTY_DETAILS=()=>({customers:[],payments:[],deliveries:[],deliveryLines:[],links:[],finances:{},deliveryStats:{}});
 export async function loadOrderPage(db,params){
  const {page,size,signal}=params;
@@ -93,17 +124,7 @@ export async function loadOrderPage(db,params){
  const linesByOrder=indexBy(lines,'order_id'),colorsByLine=indexBy(extraColors,'order_line_id');
  const orders=view.items.map(o=>({...o,revision:o.revision??null,clientOrder:fromClient.has(o.id),lines:(linesByOrder.get(o.id)??[]).map(l=>({...l,extraColorIds:(colorsByLine.get(l.id)??[]).map(c=>c.color_id),...((colorsByLine.get(l.id)??[]).some(c=>c.color_name_snapshot!=null)?{extraColorsSnapshot:(colorsByLine.get(l.id)??[]).map(c=>({id:c.color_id,name:c.color_name_snapshot,hex_code:c.color_hex_snapshot}))}:{})}))}));
  if(orders.some(o=>!o.lines.length)||customers.length!==new Set(orders.map(o=>o.customer_id)).size)throw Error('Detalle del pedido incompleto; actualiza para reintentar.');
- const financeEntries=[],deliveryEntries=[];
- // Bounded concurrency: never launch two RPCs for every order in the database at once.
- for(let i=0;i<ids.length;i+=10){
-  if(signal?.aborted)throw Error('Consulta cancelada');
-  const batch=ids.slice(i,i+10);
-  await Promise.all(batch.map(async id=>{
-   const rpc=(name)=>{let q=db.rpc(name,{p_order_id:id});return signal?q.abortSignal(signal):q;};
-   const [f,d]=await Promise.all([rpc('get_evalia_order_finance'),rpc('get_evalia_order_delivery')]);
-   financeEntries.push([id,checked(f,'Saldo del pedido')]);deliveryEntries.push([id,checked(d,'Retiro del pedido')]);
-  }));
- }
+ const {financeEntries,deliveryEntries}=await loadOrderStatus(db,ids,signal);
  const allPayments=unique([...payments,...legacyPayments]).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))||String(a.id).localeCompare(String(b.id)));
  const deliveryLines=await rowsByIds(db,'delivery_lines','delivery_id,order_line_id,order_id,quantity','order_id',ids,['delivery_id','order_line_id'],signal);
  return {view:{...view,items:orders},details:{customers,payments:allPayments,deliveries,deliveryLines,links,finances:Object.fromEntries(financeEntries),deliveryStats:Object.fromEntries(deliveryEntries)}};

@@ -45,3 +45,19 @@ Hallazgo: el LCP del inicio es el título del formulario, que solo aparece cuand
 - **Limpieza:** al eliminar una foto archivada o reemplazada se elimina también su miniatura.
 - Sin cambios de base de datos: la ruta de la miniatura se deriva de la ruta de la foto y las políticas de Storage existentes ya permiten la subida y lectura.
 - Prueba en navegador real: foto de cámara 4000×3000 (1.635 KB) → 1600×1200 WebP (238 KB) y miniatura 600×450 (28 KB).
+
+### Resultado del Paquete 2 en producción (`259c013`, tras «Optimizar fotos para clientes»)
+20/20 miniaturas creadas (≈ 20 KB cada una frente a ≈ 126 KB de la original).
+| `/catalogo` | Antes | Después |
+|---|---|---|
+| Peso total | 1.549 KB | 444 KB (−71 %) |
+| Carga total | 8,8 s | 3,4 s (−61 %) |
+| FCP | 1,16 s | 1,42 s (+0,26 s; el servidor firma fotos y miniaturas) |
+| CLS | 0 | 0 |
+
+## Paquete 4 (aprobado 01-12-2026): velocidad del panel
+1. **Pedidos (03/08):** `get_evalia_orders_status(uuid[])` devuelve saldo y entrega de toda la página en una llamada (antes 2 por pedido: 50 con 25 pedidos). Reutiliza las funciones canónicas (sin duplicar reglas), es SECURITY INVOKER y no amplía permisos; máximo 100 pedidos. Si la función no existe en un entorno, se usa la consulta anterior. Migración `20261201100000_pedidos_estado_lote.sql`, pgTAP `101`.
+2. **Inicio (LCP):** el HTML inicial ya incluye el formulario de ingreso (sin poder escribir hasta que la app carga). Un script en `<head>` marca `<html>` antes de pintar si hay sesión guardada de Supabase, y entonces se muestra «Verificando…» como antes.
+3. **División de código (22):** Estadísticas y Usuarios (solo administrador global) se descargan al abrirlos.
+
+Medición local antes/después (mismo equipo y build de producción, mediana de 5): `/` LCP 2,60 s → 0,86 s (−67 %), FCP 1,08 s → 0,86 s, CLS 0 → 0, peso 359 KB → 360 KB. La división de código saca del inicio ≈ 6 KB comprimidos (efecto pequeño: el peso principal es React, supabase-js y el panel). La reducción de llamadas de Pedidos se verifica por prueba (10 pedidos: 20 llamadas → 1); su efecto en tiempo requiere medir con sesión iniciada.

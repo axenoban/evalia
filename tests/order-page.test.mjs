@@ -19,6 +19,11 @@ function mockDb(tables={},rpcResults={}){
   then(resolve,reject){
    return Promise.resolve().then(()=>{
     if(this.signal?.aborted)return {error:{message:'cancelado'},data:null,count:null};
+    // Paquete 4: estado por lote (una llamada por página); sin la función, el código usa la consulta por pedido.
+    if(this.table==='rpc:get_evalia_orders_status'){
+     if(rpcResults.missingBatch)return {data:null,error:{code:'PGRST202',message:'function not found'}};
+     return {data:Object.fromEntries(this.ids.map(id=>[id,{finance:{pending:0,remaining:0},delivery:{pending:0,remaining:0}}])),error:null};
+    }
     if(this.table.startsWith('rpc:'))return {data:rpcResults[this.table]?.[this.id]??{pending:0,remaining:0},error:null};
     let rows=(tables[this.table]??[]).filter(row=>this.pred.every(([op,k,v])=>op==='is'?row[k]===v:op==='not'?row[k]!==v:op==='gte'?row[k]>=v:op==='lt'?row[k]<v:v.includes(row[k])));
     rows=rows.sort((a,b)=>{for(const [k,asc] of this.orders){if(a[k]===b[k])continue;return (a[k]>b[k]?1:-1)*(asc?1:-1);}return 0;});
@@ -26,7 +31,7 @@ function mockDb(tables={},rpcResults={}){
    }).then(resolve,reject);
   }
  }
- return {calls,from:t=>new Query(t),rpc:(n,{p_order_id})=>{const q=new Query('rpc:'+n);q.id=p_order_id;return q;}};
+ return {calls,from:t=>new Query(t),rpc:(n,{p_order_id,p_order_ids})=>{const q=new Query('rpc:'+n);q.id=p_order_id;q.ids=p_order_ids;return q;}};
 }
 test('server filters convert inclusive Bolivia calendar range to half-open UTC bounds',()=>{
  assert.deepEqual(dateBounds({from:'2026-11-27',to:'2026-11-27',valid:true}),{lower:'2026-11-27T04:00:00.000Z',upper:'2026-11-28T04:00:00.000Z'});
@@ -58,7 +63,9 @@ test('order pages hydrate only selected IDs with exact revisions, historical col
  assert.deepEqual(result.details.payments.map(p=>p.id),['p1','p2']);
  assert.equal(Object.keys(result.details.finances).length,10);
  const rpc=db.calls.filter(q=>q.table.startsWith('rpc:'));
- assert.equal(rpc.length,20);assert.ok(rpc.every(q=>orders.slice(10,20).some(o=>o.id===q.id)));
+ // Paquete 4: saldo y entrega de los 10 pedidos de la página en UNA llamada (antes 20).
+ assert.equal(rpc.length,1);assert.equal(rpc[0].table,'rpc:get_evalia_orders_status');
+ assert.deepEqual(rpc[0].ids,orders.slice(10,20).map(o=>o.id));
  for(const q of db.calls.filter(q=>q.table!=='orders'&&!q.table.startsWith('rpc:')))assert.ok(q.pred.some(([op])=>op==='in'));
 });
 test('dashboard requests lines for at most five active nonarchived orders, never every order detail',async()=>{
@@ -71,4 +78,14 @@ test('dashboard requests lines for at most five active nonarchived orders, never
  assert.match(workspace,/loadDashboardOrderLines\(db,orders\)/);
  assert.doesNotMatch(workspace,/get_evalia_order_(finance|delivery)/);
  assert.doesNotMatch(workspace,/db\.from\('(?:order_lines|order_extra_colors|deliveries|delivery_lines|order_access_links)'\)/);
+});
+
+test('si la función por lote no existe en un entorno, Pedidos usa la consulta anterior por pedido',async()=>{
+ const orders=Array.from({length:3},(_,i)=>({id:'o'+i,customer_id:'c'+i,status:'active',archived_at:null,confirmed_at:'2026-11-27T06:00:00.000Z',revision:i,origin_reservation_id:null}));
+ const db=mockDb({orders,order_lines:orders.map(o=>({id:'l'+o.id,order_id:o.id,quantity:12})),order_extra_colors:[],customers:orders.map(o=>({id:o.customer_id})),payment_reports:[],deliveries:[],delivery_lines:[],order_access_links:[]},{missingBatch:true});
+ const result=await loadOrderPage(db,{archived:false,range:all,page:1,size:10});
+ assert.equal(Object.keys(result.details.finances).length,3);
+ const rpc=db.calls.filter(q=>q.table.startsWith('rpc:'));
+ assert.equal(rpc.filter(q=>q.table==='rpc:get_evalia_orders_status').length,1);
+ assert.equal(rpc.filter(q=>q.table!=='rpc:get_evalia_orders_status').length,6);
 });
