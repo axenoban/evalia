@@ -147,3 +147,10 @@ html.ev-has-session .ev-boot-login{display:none}
 @media(max-width:520px){.ev-sk-cards>span:nth-child(n+3){display:none}}
 .ev-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .ev-duplicate-badge{display:inline-flex;width:fit-content;margin-top:5px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;line-height:1.5;background:#fdf1e1;color:#8a5a2b}
+/* Avisos atendidos. */
+.ev-alert-actions{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
+.ev-alert-dismiss{min-height:36px;padding:6px 12px;border:1px solid #d9c9d3;border-radius:999px;background:#fff;color:var(--plum);font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap}
+.ev-alert-dismiss:disabled{opacity:.6;cursor:wait}
+.ev-alert-done{border-left-color:#c9c2c6;background:#f7f5f6;opacity:.85}
+.ev-alert-hidden-toggle{margin-top:10px;padding:4px 0;min-height:32px;border:0;background:none;color:var(--plum);font-size:12px;font-weight:800;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:520px){.ev-alert{flex-direction:column}.ev-alert-actions{flex-direction:row;align-self:stretch;justify-content:space-between}}

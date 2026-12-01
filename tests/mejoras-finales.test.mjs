@@ -88,7 +88,7 @@ test('alertas ordenadas por urgencia y adaptadas al rol',()=>{
 
 test('interfaz: alertas en el Resumen, frecuencia e historial en Clientes',()=>{
  assert.match(section('Dashboard'),/<AlertsPanel version=/);
- assert.match(section('AlertsPanel'),/if\(!items\.length\)return null;/);
+ assert.match(section('AlertsPanel'),/if\(!visible\.length&&!hidden\.length\)return null;/);
  const clients=section('ClientPanel');
  assert.match(clients,/loadCustomerInsights\(\)/);
  assert.match(clients,/className="ev-segment-filter" role="group"/);
@@ -138,4 +138,28 @@ test('números de Bolivia con o sin +591 se reconocen como el mismo',async()=>{
  assert.match(links,/matchingCustomers\(customers,r\.whatsapp\)/);
  assert.match(links,/displayWhatsApp\(r\.whatsapp\)/);
  assert.match(section('ClientPanel'),/duplicatePhoneIds\(data\.customers\)/);
+});
+
+test('avisos atendidos: se ocultan hasta que aparezca algo nuevo',async()=>{
+ const {splitDismissed}=await import('../web/lib/customer-insights.js');
+ const out=ids=>({key:'out',fingerprint:ids.join(',')});
+ const pay=n=>({key:'payments',fingerprint:'n'+n});
+ const d=new Map([['out','a,b'],['payments','n3'],['links','n1']]);
+ let r=splitDismissed([out(['a','b']),pay(3)],d);
+ assert.deepEqual(r.hidden.map(i=>i.key),['out','payments']);
+ assert.deepEqual(r.stale,['links'],'un aviso que ya no existe borra su marca');
+ r=splitDismissed([out(['b']),pay(2)],d);
+ assert.equal(r.visible.length,0,'mejorar no vuelve a mostrar');
+ assert.deepEqual(r.shrink,[['out','b'],['payments','n2']]);
+ r=splitDismissed([out(['a','b','c']),pay(4)],d);
+ assert.deepEqual(r.visible.map(i=>i.key),['out','payments'],'otro agotado o más pagos vuelven a avisar');
+ // Tras reponer «a» la marca queda en «b»: si «a» se agota de nuevo, avisa.
+ r=splitDismissed([out(['a','b'])],new Map([['out','b']]));
+ assert.deepEqual(r.visible.map(i=>i.key),['out']);
+ assert.deepEqual(splitDismissed([out(['a'])],null).visible.length,1);
+ const sql=read('supabase/migrations/20261201130000_alertas_atendidas.sql');
+ assert.match(sql,/using \(user_id=\(select auth\.uid\(\)\) and \(select public\.is_evalia_staff\(\)\)\)/);
+ assert.match(sql,/'out_of_stock_models',v_out/);
+ assert.doesNotMatch(sql,/security definer/);
+ assert.match(section('AlertsPanel'),/✓ Atendido/);
 });

@@ -341,3 +341,19 @@ export async function loadAlerts(){
  if(error){if(missingFunction(error))return null;throw new Error('Alertas: '+error.message);}
  return data;
 }
+// Avisos marcados como atendidos por la persona que inició sesión (RLS: solo sus propias marcas).
+export async function loadAlertDismissals(){
+ const {data,error}=await client().from('alert_dismissals').select('alert_key,fingerprint');
+ if(error){if(['42P01','PGRST205'].includes(error.code))return null;throw new Error('Avisos atendidos: '+error.message);}
+ return new Map((data||[]).map(r=>[r.alert_key,r.fingerprint]));
+}
+export async function dismissAlert(key,fingerprint){
+ const db=client(),{data:auth}=await db.auth.getUser();
+ const {error}=await db.from('alert_dismissals').upsert({user_id:auth?.user?.id,alert_key:key,fingerprint,dismissed_at:new Date().toISOString()},{onConflict:'user_id,alert_key'});
+ if(error)throw new Error('No se pudo marcar como atendido: '+error.message);
+}
+export async function restoreAlerts(keys){
+ if(!keys.length)return;
+ const {error}=await client().from('alert_dismissals').delete().in('alert_key',keys);
+ if(error)throw new Error('No se pudo reactivar el aviso: '+error.message);
+}

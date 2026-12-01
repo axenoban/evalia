@@ -7,9 +7,9 @@ import {
   createOrder, loadOrderById, reviseOrder, updateOrderDelivery, confirmReservation, reportPayment, reviewPayment, quickCheckout, recordDelivery, completeOrder,
   issueOrderLink, revokeOrderLink, getPrivateReceiptUrl, getAdminQrUrl, saveRealQr,
   issueCustomerLink, revokeCustomerLink, customerLinkStatus, customerLinkStatuses, generateMissingThumbnails, loadLinkRequests, resolveLinkRequest,
-  loadCustomerInsights, loadCustomerHistory, loadAlerts
+  loadCustomerInsights, loadCustomerHistory, loadAlerts, loadAlertDismissals, dismissAlert, restoreAlerts
 } from '../lib/api.js';
-import {SEGMENTS,segmentInfo,segmentCounts,daysLabel,alertItems} from '../lib/customer-insights.js';
+import {SEGMENTS,segmentInfo,segmentCounts,daysLabel,alertItems,splitDismissed} from '../lib/customer-insights.js';
 import {normalizeName,normalizeSize,normalizePrice,productSizes,suggestions,matchingModels,stockProjection,equivalentProduct,productPriceOptions,QUICK_DOZENS,paymentAmountOptions} from '../lib/product-data.js';
 import { getSupabase } from '../lib/supabase.js';
 import { useRecordList, useServerOrderList, RecordListControls, ListPager } from './record-list-controls.jsx';
@@ -204,18 +204,46 @@ function DashboardProductCard({model,stock,recent,onOpen}){
 }
 // E3-09/10: alertas operativas calculadas en la base (una consulta). Si no hay nada que atender no ocupa espacio.
 function AlertsPanel({version,setTab,onOpenOrder,canManage}){
- const [alerts,setAlerts]=useState(null);
- useEffect(()=>{let live=true;loadAlerts().then(a=>{if(live)setAlerts(a);}).catch(()=>{if(live)setAlerts(null);});return ()=>{live=false;};},[version]);
+ const [alerts,setAlerts]=useState(null),[dismissals,setDismissals]=useState(null),[showHidden,setShowHidden]=useState(false),[working,setWorking]=useState(false),[hint,setHint]=useState('');
+ useEffect(()=>{let live=true;Promise.all([loadAlerts(),loadAlertDismissals().catch(()=>null)]).then(([a,d])=>{if(live){setAlerts(a);setDismissals(d);}}).catch(()=>{if(live)setAlerts(null);});return ()=>{live=false;};},[version]);
  const items=alertItems(alerts,{canManage});
- if(!items.length)return null;
+ const {visible,hidden,stale,shrink}=splitDismissed(items,dismissals);
+ // Si el aviso desapareció se borra la marca; si mejoró (p. ej. un modelo repuesto) se guarda la huella reducida.
+ // Así vuelve a avisar solo cuando aparece algo nuevo.
+ const pendingSync=stale.join(',')+'|'+shrink.map(x=>x.join(':')).join(',');
+ useEffect(()=>{
+  if(!alerts||!dismissals||pendingSync==='|')return;
+  Promise.all([restoreAlerts(stale),...shrink.map(([key,fp])=>dismissAlert(key,fp))]).then(()=>setDismissals(m=>{const n=new Map(m);stale.forEach(k=>n.delete(k));shrink.forEach(([k,fp])=>n.set(k,fp));return n;})).catch(()=>{});
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[alerts,dismissals,pendingSync]);
+ async function dismiss(item){
+  setWorking(true);setHint('');
+  try{await dismissAlert(item.key,item.fingerprint);setDismissals(m=>new Map(m||[]).set(item.key,item.fingerprint));}
+  catch(e){setHint(e.message);}finally{setWorking(false);}
+ }
+ async function restore(item){
+  setWorking(true);setHint('');
+  try{await restoreAlerts([item.key]);setDismissals(m=>{const n=new Map(m||[]);n.delete(item.key);return n;});}
+  catch(e){setHint(e.message);}finally{setWorking(false);}
+ }
+ if(!visible.length&&!hidden.length)return null;
+ const row=(item,done)=><li key={item.key} className={'ev-alert ev-alert-'+(done?'done':item.tone)}>
+   <div className="ev-alert-text"><strong>{item.title}</strong><small>{item.detail}</small>
+    {!done&&item.orders?.length>0&&<div className="ev-alert-orders">{item.orders.map(o=><button type="button" key={o.order_id} className="ev-alert-order" onClick={()=>onOpenOrder(o.order_id)}>
+     {o.customer} · {o.days} días · Bs {rup(o.pending)}</button>)}</div>}</div>
+   <div className="ev-alert-actions">
+    <button type="button" className="ev-section-link" onClick={()=>setTab(item.tab)}>Ver <span aria-hidden="true">→</span></button>
+    {dismissals&&(done?<button type="button" className="ev-alert-dismiss" disabled={working} onClick={()=>restore(item)}>Volver a mostrar</button>:
+     <button type="button" className="ev-alert-dismiss" disabled={working} onClick={()=>dismiss(item)} title="Ocultar hasta que el aviso cambie">✓ Atendido</button>)}
+   </div>
+  </li>;
  return <section className="ev-alerts" aria-labelledby="ev-alerts-heading">
   <h2 id="ev-alerts-heading">🔔 Para atender hoy</h2>
-  <ul className="ev-alert-list">{items.map(item=><li key={item.key} className={'ev-alert ev-alert-'+item.tone}>
-   <div className="ev-alert-text"><strong>{item.title}</strong><small>{item.detail}</small>
-    {item.orders?.length>0&&<div className="ev-alert-orders">{item.orders.map(o=><button type="button" key={o.order_id} className="ev-alert-order" onClick={()=>onOpenOrder(o.order_id)}>
-     {o.customer} · {o.days} días · Bs {rup(o.pending)}</button>)}</div>}</div>
-   <button type="button" className="ev-section-link" onClick={()=>setTab(item.tab)}>Ver <span aria-hidden="true">→</span></button>
-  </li>)}</ul>
+  {visible.length?<ul className="ev-alert-list">{visible.map(item=>row(item,false))}</ul>:<p className="small-note">Todo atendido por ahora.</p>}
+  {hidden.length>0&&<button type="button" className="ev-alert-hidden-toggle" aria-expanded={showHidden} onClick={()=>setShowHidden(v=>!v)}>
+   {showHidden?'Ocultar atendidos':'Ver '+hidden.length+' aviso(s) atendido(s)'}</button>}
+  {showHidden&&hidden.length>0&&<ul className="ev-alert-list">{hidden.map(item=>row(item,true))}</ul>}
+  {hint&&<p role="status" className="small-note">{hint}</p>}
  </section>;
 }
 // E3-06: historial de compras del cliente, cargado solo al abrirlo.
