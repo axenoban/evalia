@@ -25,7 +25,8 @@ test('workspace joins models, reservations and orders preserving order and histo
   stocks:[['m1',{available:72}]],financeEntries:[['o1',{balance:90}]],deliveryEntries:[['o1',{pending:6}]],payments:[{id:'p1'}]
  });
  const before=structuredClone(input),result=assembleWorkspace(input);
- assert.deepEqual(result.models,[{id:'m1',price_dozen_bs:380,colorIds:['c2','c1'],imageUrl:'signed'},{id:'m2',colorIds:[],imageUrl:null}]);
+ // Paquete 2: cada modelo trae además la foto completa (vista ampliada) y la miniatura si existe.
+ assert.deepEqual(result.models,[{id:'m1',price_dozen_bs:380,colorIds:['c2','c1'],imageUrl:'signed',fullImageUrl:'signed',thumbUrl:null},{id:'m2',colorIds:[],imageUrl:null,fullImageUrl:null,thumbUrl:null}]);
  assert.deepEqual(result.reservations,[{id:'r1',lines:[{id:'rl',reservation_id:'r1',quantity:6,extraColorIds:['c2']}]}]);
  assert.deepEqual(result.orders.map(o=>[o.id,o.revision]),[['o2',4],['o1',0],['o3',null]]);
  assert.deepEqual(result.orders[1].lines,[{...input.orderLines[0],extraColorIds:[]},{...input.orderLines[2],extraColorIds:['c2','c1']}]);

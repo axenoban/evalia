@@ -1,5 +1,6 @@
 import {createClient} from '@supabase/supabase-js';
 import {tokenDigest} from './portal-token.js';
+import {thumbPathFor} from './photo-optimize.js';
 import {cookies} from 'next/headers';
 
 export const ORDER_COOKIE='evalia_order_access';
@@ -49,12 +50,14 @@ export async function customerFromCookie(db=getServiceDb()){
   return customerFromToken(jar.get(CUSTOMER_COOKIE)?.value,db);
 }
 // Firma por lote las fotos privadas de productos activos (1 h). Sin foto: null.
+// Paquete 2: el catálogo y el portal usan la miniatura (≤ 600 px); sin miniatura, la foto completa.
 export async function signCatalogPhotos(db,items){
-  const paths=[...new Set((items||[]).map(i=>i.image_path).filter(Boolean))];
+  const originals=[...new Set((items||[]).map(i=>i.image_path).filter(Boolean))];
+  const paths=[...originals,...originals.map(thumbPathFor).filter(Boolean)];
   const urls=new Map();
   for(let i=0;i<paths.length;i+=100){
     const {data,error}=await db.storage.from('evalia-models').createSignedUrls(paths.slice(i,i+100),3600);
     if(!error)for(const row of data??[])if(row.path&&row.signedUrl&&!row.error)urls.set(row.path,row.signedUrl);
   }
-  return (items||[]).map(({image_path,...item})=>({...item,imageUrl:image_path?urls.get(image_path)??null:null}));
+  return (items||[]).map(({image_path,...item})=>({...item,imageUrl:image_path?urls.get(thumbPathFor(image_path))??urls.get(image_path)??null:null}));
 }

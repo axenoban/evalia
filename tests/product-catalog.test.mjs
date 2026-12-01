@@ -33,7 +33,10 @@ test('stock RPC batches and private image signatures use bounded groups without 
  await assert.rejects(loadStockBatches({rpc:async()=>({data:{}})},[{id:'missing'}]),/incompleto/);
  const photoCalls=[];
  const photos=await loadModelPhotos({storage:{from:b=>{assert.equal(b,'evalia-models');return{createSignedUrls:async(paths,seconds)=>{photoCalls.push(paths);assert.equal(seconds,3600);return {data:paths.map(path=>({path,signedUrl:'private-'+path}))};}};}}},models);
- assert.deepEqual(photoCalls,[['models/a.jpg','models/b.jpg']]);assert.equal(photos[2][1],null);
+ // Paquete 2: foto completa y miniatura se firman en el mismo lote; las tarjetas usan la miniatura.
+ assert.deepEqual(photoCalls,[['models/a.jpg','models/b.jpg','thumbs/a.webp','thumbs/b.webp']]);
+ assert.deepEqual(photos[0],['a','private-thumbs/a.webp','private-models/a.jpg','private-thumbs/a.webp']);
+ assert.deepEqual(photos[2],['c',null,null,null]);
 });
 test('catalog has complete editor, archive view, pagination and reusable palette without color stock',()=>{
  const page=readFileSync(new URL('../web/app/page.jsx',import.meta.url),'utf8');

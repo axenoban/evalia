@@ -68,15 +68,15 @@ export async function loadLightWorkspace(db,previous,now=Date.now()){
   const payments=[...pending,...previous.base.payments.filter(p=>!PENDING_PAYMENT_STATES.includes(p.status)&&!pendingIds.has(p.id))]
    .sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))||String(a.id).localeCompare(String(b.id)));
   const resign=now-(previous.photoSignedAt??0)>PHOTO_RESIGN_MS;
-  const known=resign?new Map():new Map(previous.models.filter(m=>m.imageUrl&&m.image_path).map(m=>[m.image_path,m.imageUrl]));
+  const known=resign?new Map():new Map(previous.models.filter(m=>m.imageUrl&&m.image_path).map(m=>[m.image_path,[m.imageUrl,m.fullImageUrl??m.imageUrl,m.thumbUrl??null]]));
   const missing=models.filter(m=>m.is_active&&m.image_path&&!known.has(m.image_path));
   const [stocks,signed,orderLines]=await Promise.all([
     loadStockBatches(db,models),
     loadModelPhotos(db,missing),
     loadDashboardOrderLines(db,orders)
   ]);
-  const fresh=new Map(signed);
-  const images=models.map(m=>[m.id,m.is_active?(fresh.get(m.id)??known.get(m.image_path)??null):null]);
+  const fresh=new Map(signed.map(([id,...urls])=>[id,urls]));
+  const images=models.map(m=>[m.id,...(m.is_active?(fresh.get(m.id)??known.get(m.image_path)??[null,null,null]):[null,null,null])]);
   const base={...previous.base,models,modelColors,orders,orderLines,payments,stocks,images};
   return {...assembleWorkspace(base),base,photoSignedAt:resign?now:previous.photoSignedAt,loadedAt:now,fullLoadedAt:previous.fullLoadedAt};
 }

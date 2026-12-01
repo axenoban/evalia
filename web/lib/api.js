@@ -1,4 +1,5 @@
 import { getSupabase } from './supabase.js';
+import {optimizePhoto,makeThumbnail,thumbPathFor} from './photo-optimize.js';
 import { readAllPages } from './workspace-pagination.js';
 import { loadOrderPage } from './order-page.js';
 import { loadFullWorkspace,loadLightWorkspace } from './workspace-loader.js';
@@ -57,6 +58,8 @@ export async function uploadPhoto(file,requestId=crypto.randomUUID()){
   const allowed=['image/png','image/jpeg','image/webp'];
   if(!allowed.includes(file.type)||file.size>5*1024*1024||file.size===0)throw new Error('La foto debe ser JPG, PNG o WebP de hasta 5 MB.');
   if(!/^[0-9a-f-]{36}$/i.test(requestId))throw Error('Identificador de carga inválido.');
+  // Paquete 2: se sube la versión optimizada (≤ 1600 px, WebP) cuando resulta más liviana.
+  file=await optimizePhoto(file);
   const ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[file.type];
   const bytes=await file.arrayBuffer(),digest=await crypto.subtle.digest('SHA-256',bytes);
   const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
@@ -70,7 +73,32 @@ export async function uploadPhoto(file,requestId=crypto.randomUUID()){
    const prior=await crypto.subtle.digest('SHA-256',await existing.arrayBuffer());
    if(Array.from(new Uint8Array(prior),b=>b.toString(16).padStart(2,'0')).join('')!==hash)throw Error('La fotografía anterior no coincide; revisa antes de reintentar.');
   }
+  // Miniatura para catálogo y tarjetas: si falla, se usa la foto completa (no bloquea el registro).
+  try{await uploadThumbnail(storage,path,await makeThumbnail(file));}catch{}
   return path;
+}
+const isDuplicate=error=>['409','Duplicate'].includes(String(error?.statusCode??error?.code))||/already exists/i.test(error?.message||'');
+async function uploadThumbnail(storage,path,blob){
+  const thumb=thumbPathFor(path);
+  if(!thumb||!blob)return false;
+  const result=await storage.upload(thumb,blob,{contentType:'image/webp',upsert:false});
+  if(result.error&&!isDuplicate(result.error))throw Error('Miniatura: '+result.error.message);
+  return true;
+}
+// Crea las miniaturas que faltan a partir de la foto completa ya firmada (fotos subidas antes del Paquete 2).
+export async function generateMissingThumbnails(models){
+  const storage=client().storage.from('evalia-models');
+  let done=0,failed=0;
+  for(const m of models){
+   if(!m.image_path||!m.fullImageUrl||m.thumbUrl)continue;
+   try{
+    const response=await fetch(m.fullImageUrl,{cache:'no-store'});
+    if(!response.ok)throw Error('Descarga '+response.status);
+    await uploadThumbnail(storage,m.image_path,await makeThumbnail(await response.blob()));
+    done++;
+   }catch{failed++;}
+  }
+  return {done,failed};
 }
 export async function removePhoto(path){
   if(path)unwrap(await client().storage.from('evalia-models').remove([path]),'Eliminar carga temporal');
@@ -103,6 +131,8 @@ export async function cleanupArchivedPhotos(paths){
  const db=client();
  for(const path of new Set(paths)){
   if(!/^models\/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)$/.test(path))throw new Error('Ruta de fotografía no válida.');
+  // La miniatura se elimina junto con la foto (si no existe, no es un error).
+  await db.storage.from('evalia-models').remove([thumbPathFor(path)]).catch(()=>null);
   unwrap(await db.storage.from('evalia-models').remove([path]),'Eliminar fotografía archivada');
   const removed=unwrap(await db.rpc('finalize_evalia_archived_photo',{p_image_path:path}),'Verificar eliminación');
   if(!removed)throw new Error('La fotografía aún existe o está vinculada a un modelo activo.');

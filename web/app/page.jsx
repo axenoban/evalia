@@ -6,7 +6,7 @@ import {
   createCustomer, createModel, editProduct, saveColor, reactivateProduct, productHistory, updateCustomer, uploadPhoto, adjustStock, archiveModel, cleanupArchivedPhotos, cleanupReplacedPhoto, archiveOrder, setOrderPrepared,
   createOrder, loadOrderById, reviseOrder, updateOrderDelivery, confirmReservation, reportPayment, reviewPayment, quickCheckout, recordDelivery, completeOrder,
   issueOrderLink, revokeOrderLink, getPrivateReceiptUrl, getAdminQrUrl, saveRealQr,
-  issueCustomerLink, revokeCustomerLink, customerLinkStatus, customerLinkStatuses
+  issueCustomerLink, revokeCustomerLink, customerLinkStatus, customerLinkStatuses, generateMissingThumbnails
 } from '../lib/api.js';
 import {normalizeName,normalizeSize,normalizePrice,productSizes,suggestions,matchingModels,stockProjection,equivalentProduct,productPriceOptions,QUICK_DOZENS,paymentAmountOptions} from '../lib/product-data.js';
 import { getSupabase } from '../lib/supabase.js';
@@ -410,10 +410,12 @@ function ExpandableColorLibrary({colors,onSave,busy}){
 function ModelEditor({model,models,colors,onSave,busy}){
  return <ModelForm model={model} models={models} colors={colors} onCreate={onSave} busy={busy}/>;
 }
-function Catalog({data,onSaveColor,onCreateModel,onAdjust,onUpdateModel,onArchive,onCleanup,onReactivate,busy}){
+function Catalog({data,onSaveColor,onCreateModel,onAdjust,onUpdateModel,onArchive,onCleanup,onReactivate,onOptimizePhotos,busy}){
  const {ask}=useConfirmation();
  const [view,setView]=useState('list'),[search,setSearch]=useState(''),[size,setSize]=useState('all'),[availability,setAvailability]=useState('all'),[archived,setArchived]=useState(false),[editing,setEditing]=useState(null),[section,setSection]=useState(''),[seed,setSeed]=useState(null);
  const pendingPhotos=[...new Set(data.models.filter(m=>!m.is_active&&m.image_path&&!data.models.some(x=>x.is_active&&x.image_path===m.image_path)).map(m=>m.image_path))];
+ // Paquete 2: fotos anteriores sin miniatura liviana (el catálogo de clientes usa la foto completa hasta optimizarlas).
+ const pendingThumbs=data.models.filter(m=>m.is_active&&m.image_path&&m.fullImageUrl&&!m.thumbUrl);
  const sizes=productSizes(data.models);
  const filtered=data.models.filter(m=>m.is_active!==archived&&matchesSearch(m.name+' '+m.size_label,search)&&(size==='all'||normalizeSize(m.size_label)===size)&&(archived||availability==='all'||(availability==='stock'?!data.stock[m.id]?.blocked&&Number(data.stock[m.id]?.available)>0:availability==='empty'?!data.stock[m.id]?.blocked&&Number(data.stock[m.id]?.available)===0:Boolean(data.stock[m.id]?.blocked))));
  const list=useRecordList(filtered,'created_at'),{view:page}=list;
@@ -434,6 +436,7 @@ function Catalog({data,onSaveColor,onCreateModel,onAdjust,onUpdateModel,onArchiv
    <div className="toolbar"><label className="search"><span aria-hidden>⌕</span><input type="search" aria-label="Buscar producto" placeholder="Buscar por modelo o talla…" value={search} onChange={e=>{setSearch(e.target.value);reset();}}/></label><span className="muted">{page.total} modelos</span></div>
    <div className="ev-product-filters"><Field title="Talla"><select value={size} onChange={e=>{setSize(e.target.value);reset();}}><option value="all">Todas las tallas</option>{sizes.map(v=><option key={v}>{v}</option>)}</select></Field>
    {!archived&&<Field title="Disponibilidad"><select value={availability} onChange={e=>{setAvailability(e.target.value);reset();}}><option value="all">Todos</option><option value="stock">Con stock</option><option value="empty">Agotados</option><option value="blocked">En revisión</option></select></Field>}</div>
+   {onOptimizePhotos&&pendingThumbs.length>0&&<div className="ev-archive-pending" role="status"><span>{pendingThumbs.length} foto(s) sin versión liviana para clientes. Optimízalas para que el catálogo cargue más rápido en celular.</span><button type="button" className="button button-primary" disabled={busy} onClick={()=>onOptimizePhotos(pendingThumbs)}>Optimizar fotos para clientes</button></div>}
    {pendingPhotos.length>0&&<div className="ev-archive-pending" role="status"><span>{pendingPhotos.length} fotografía(s) de archivo pendientes de limpieza.</span><button type="button" className="button button-outline" disabled={busy} onClick={()=>onCleanup(pendingPhotos)}>Reintentar limpieza</button></div>}
    {page.total?<div className="product-grid ev-compact-product-grid">{page.items.map(m=>{const stock=data.stock[m.id]||{},opened=editing===m.id;return <article className="product-card ev-compact-product" key={m.id}>
     <div className="ev-product-main"><div className="product-cover"><ProductImage model={m} large/><span className="size-tag">TALLA {m.size_label}</span></div>
@@ -513,7 +516,7 @@ function ModelForm({colors,models=[],model=null,seed=null,onCreate,busy}){
  }
  return <form onSubmit={submit} className="model-form">
   <div className="ev-register-section-title"><b>01</b> Fotografía del producto</div>
-  <div className="photo-field"><div className="photo-preview">{preview||model?.imageUrl?<img alt="Vista previa de fotografía" src={preview||model.imageUrl}/>:<div className="upload-placeholder"><span>▧</span><b>Fotografía del modelo</b><small>JPG · PNG · WebP</small></div>}</div>
+  <div className="photo-field"><div className="photo-preview">{preview||model?.imageUrl?<img alt="Vista previa de fotografía" src={preview||model.fullImageUrl||model.imageUrl}/>:<div className="upload-placeholder"><span>▧</span><b>Fotografía del modelo</b><small>JPG · PNG · WebP</small></div>}</div>
    <label className="file-label"><span className="button button-outline">{model?'Reemplazar fotografía':'Elegir fotografía'}</span><input ref={photoInput} name="modelPhoto" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>choosePhoto(e.target.files?.[0])}/></label>
    {photo&&<button type="button" className="button button-outline" disabled={busy} onClick={()=>{choosePhoto(null);if(photoInput.current)photoInput.current.value='';}}>Quitar selección</button>}
   </div>
@@ -922,7 +925,7 @@ function BookingPanel({data,draft,setDraft,onOrder,onCreateClient,onView,onPrint
    </aside>
   </div>
   <div className="ev-booking-mobile-total"><div><small>{chosen.length} modelos · {totalItems} prendas válidas</small><strong>{formatBs(amount)}</strong></div><button type="button" className="button button-primary" disabled={busy} onClick={()=>document.getElementById('ev-booking-summary')?.scrollIntoView({block:'start'})}>Revisar</button></div>
-  {photo&&<dialog ref={photoDialog} className="ev-booking-photo-dialog" onCancel={e=>{e.preventDefault();setPhoto(null);}}><button type="button" className="button button-outline" onClick={()=>setPhoto(null)}>Cerrar fotografía</button><img src={photo.imageUrl} alt={'Fotografía de '+photo.name}/></dialog>}
+  {photo&&<dialog ref={photoDialog} className="ev-booking-photo-dialog" onCancel={e=>{e.preventDefault();setPhoto(null);}}><button type="button" className="button button-outline" onClick={()=>setPhoto(null)}>Cerrar fotografía</button><img src={photo.fullImageUrl??photo.imageUrl} alt={'Fotografía de '+photo.name}/></dialog>}
  </div>;
 }
 function LineComposition({line,colors,compact=false}){
@@ -1823,6 +1826,7 @@ function EvaliaWorkspace(){
  const changePreparation=o=>mutation(()=>setOrderPrepared({orderId:o.id,prepared:!o.prepared_at,expectedVersion:o.preparation_version}),o.prepared_at?'Pedido nuevamente en preparación.':'Pedido marcado como preparado.');
  const archiveSelectedOrder=(orderId,reason)=>mutation(()=>archiveOrder(orderId,reason),'Pedido archivado; historial conservado.');
  const cleanArchivedPhotos=(paths)=>mutation(()=>cleanupArchivedPhotos(paths),'Fotografías archivadas eliminadas.');
+ const optimizePhotos=(models)=>mutation(async()=>{const r=await generateMissingThumbnails(models);if(!r.done&&r.failed)throw Error('No se pudieron optimizar las fotos. Intenta nuevamente.');return r;},'Fotos optimizadas para clientes.');
  const saveCustomerEdit=(params)=>mutation(()=>updateCustomer({
   customerId:params.customer.id,name:params.name,whatsapp:params.whatsapp,
   method:params.method,destination:params.destination,
@@ -1967,7 +1971,7 @@ function EvaliaWorkspace(){
     {!data?<div className="loading">{error?'No se pudieron obtener los registros. Revisa el error y pulsa Actualizar.':'Cargando productos y registros…'}</div>:
       tab==='home'?<Dashboard data={data} setTab={navigate} onStartOrder={startOrderWithModel} onOpenOrder={viewOrder} canManage={canManage}/>:
       seller&&!SELLER_TABS.includes(tab)?<Notice type="error">Esta sección no está disponible para el rol vendedor.</Notice>:
-      tab==='catalog'?<Catalog data={data} onSaveColor={addColor} onCreateModel={addModel} onAdjust={updateStock} onUpdateModel={saveModelEdit} onArchive={archiveProduct} onCleanup={cleanArchivedPhotos} onReactivate={reactivate} busy={busy}/>: 
+      tab==='catalog'?<Catalog data={data} onSaveColor={addColor} onCreateModel={addModel} onAdjust={updateStock} onUpdateModel={saveModelEdit} onArchive={archiveProduct} onCleanup={cleanArchivedPhotos} onReactivate={reactivate} onOptimizePhotos={optimizePhotos} busy={busy}/>: 
       tab==='booking'?<BookingPanel data={data} draft={bookingDraft} setDraft={setBookingDraft} onOrder={order} onCreateClient={addClient} onView={viewOrder} onPrint={printSelected} onIssue={issueLink} onRevoke={revokeLink} busy={busy} canManage={canManage}/>: 
       tab==='orders'?<Orders data={data} focusOrder={focusOrder} onClearFocus={()=>setFocusOrder(null)} onRepeat={repeatOrder} onReport={report} onDeliver={deliver} onComplete={complete} onQuick={checkoutFast} onIssueLink={issueLink} onRevokeLink={revokeLink} onConvertLegacy={convert} onUpdateFulfillment={updateFulfillment} onPrint={printSelected} onEdit={editOrder} onArchiveOrder={archiveSelectedOrder} onPreparation={changePreparation} busy={busy} canManage={canManage}/>:  
       tab==='payments'?<PaymentReview data={data} onReview={approve} onSaveQr={saveQr} busy={busy} canManageQr={owner}/>: 

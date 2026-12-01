@@ -1,3 +1,4 @@
+import {thumbPathFor} from './photo-optimize.js';
 export async function loadStockBatches(db,models){
  const entries=[];
  for(let offset=0;offset<models.length;offset+=100){
@@ -8,13 +9,20 @@ export async function loadStockBatches(db,models){
  }
  return entries;
 }
+// Firma foto completa y miniatura (thumbs/) en el mismo lote. Entrada: [id, url para tarjetas, foto completa, miniatura].
+// Sin miniatura, las tarjetas usan la foto completa.
 export async function loadModelPhotos(db,models){
- const photos=new Map(),paths=[...new Set(models.filter(m=>m.is_active&&m.image_path).map(m=>m.image_path))];
+ const photos=new Map(),originals=[...new Set(models.filter(m=>m.is_active&&m.image_path).map(m=>m.image_path))];
+ const paths=[...originals,...originals.map(thumbPathFor).filter(Boolean)];
  for(let offset=0;offset<paths.length;offset+=100){
   const {data,error}=await db.storage.from('evalia-models').createSignedUrls(paths.slice(offset,offset+100),3600);
   if(!error)for(const row of data??[])if(row.path&&!row.error&&row.signedUrl)photos.set(row.path,row.signedUrl);
  }
- return models.map(m=>[m.id,m.is_active?photos.get(m.image_path)??null:null]);
+ return models.map(m=>{
+  if(!m.is_active)return [m.id,null,null,null];
+  const full=photos.get(m.image_path)??null,thumb=photos.get(thumbPathFor(m.image_path))??null;
+  return [m.id,thumb??full,full,thumb];
+ });
 }
 export const normalizeName=value=>String(value??'').trim().replace(/\s+/g,' ');
 export const normalizeSize=value=>normalizeName(value).toUpperCase();
