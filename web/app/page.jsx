@@ -6,8 +6,10 @@ import {
   createCustomer, createModel, editProduct, saveColor, reactivateProduct, productHistory, updateCustomer, uploadPhoto, adjustStock, archiveModel, cleanupArchivedPhotos, cleanupReplacedPhoto, archiveOrder, setOrderPrepared,
   createOrder, loadOrderById, reviseOrder, updateOrderDelivery, confirmReservation, reportPayment, reviewPayment, quickCheckout, recordDelivery, completeOrder,
   issueOrderLink, revokeOrderLink, getPrivateReceiptUrl, getAdminQrUrl, saveRealQr,
-  issueCustomerLink, revokeCustomerLink, customerLinkStatus, customerLinkStatuses, generateMissingThumbnails
+  issueCustomerLink, revokeCustomerLink, customerLinkStatus, customerLinkStatuses, generateMissingThumbnails, loadLinkRequests, resolveLinkRequest,
+  loadCustomerInsights, loadCustomerHistory, loadAlerts
 } from '../lib/api.js';
+import {SEGMENTS,segmentInfo,segmentCounts,daysLabel,alertItems} from '../lib/customer-insights.js';
 import {normalizeName,normalizeSize,normalizePrice,productSizes,suggestions,matchingModels,stockProjection,equivalentProduct,productPriceOptions,QUICK_DOZENS,paymentAmountOptions} from '../lib/product-data.js';
 import { getSupabase } from '../lib/supabase.js';
 import { useRecordList, useServerOrderList, RecordListControls, ListPager } from './record-list-controls.jsx';
@@ -16,8 +18,8 @@ import MfaGate from './mfa-gate.jsx';
 import {writeThenRefresh,CONFIRMED_REFRESH_WARNING} from '../lib/write-confirmation.js';
 import dynamic from 'next/dynamic';
 // Paquete 4 (guía, punto 22): módulos exclusivos del administrador global se descargan solo al abrirlos.
-const AdminAccounts=dynamic(()=>import('./admin-accounts.jsx'),{ssr:false,loading:()=><p role="status" className="small-note">Cargando usuarios…</p>});
-const OwnerStats=dynamic(()=>import('./owner-stats.jsx'),{ssr:false,loading:()=><p role="status" className="small-note">Cargando estadísticas…</p>});
+const AdminAccounts=dynamic(()=>import('./admin-accounts.jsx'),{ssr:false,loading:()=><div className="ev-skeleton-list" role="status" aria-label="Cargando usuarios"><span/><span/><span/></div>});
+const OwnerStats=dynamic(()=>import('./owner-stats.jsx'),{ssr:false,loading:()=><div className="ev-skeleton-list" role="status" aria-label="Cargando estadísticas"><span/><span/><span/></div>});
 import {BrandMark,UiIcon} from './brand.jsx';
 import {ConfirmationProvider,useConfirmation} from './confirmation-dialog.jsx';
 import { buildOrderWhatsAppMessage } from '../lib/order-whatsapp.js';
@@ -200,6 +202,44 @@ function DashboardProductCard({model,stock,recent,onOpen}){
   </div>
  </article>;
 }
+// E3-09/10: alertas operativas calculadas en la base (una consulta). Si no hay nada que atender no ocupa espacio.
+function AlertsPanel({version,setTab,onOpenOrder,canManage}){
+ const [alerts,setAlerts]=useState(null);
+ useEffect(()=>{let live=true;loadAlerts().then(a=>{if(live)setAlerts(a);}).catch(()=>{if(live)setAlerts(null);});return ()=>{live=false;};},[version]);
+ const items=alertItems(alerts,{canManage});
+ if(!items.length)return null;
+ return <section className="ev-alerts" aria-labelledby="ev-alerts-heading">
+  <h2 id="ev-alerts-heading">🔔 Para atender hoy</h2>
+  <ul className="ev-alert-list">{items.map(item=><li key={item.key} className={'ev-alert ev-alert-'+item.tone}>
+   <div className="ev-alert-text"><strong>{item.title}</strong><small>{item.detail}</small>
+    {item.orders?.length>0&&<div className="ev-alert-orders">{item.orders.map(o=><button type="button" key={o.order_id} className="ev-alert-order" onClick={()=>onOpenOrder(o.order_id)}>
+     {o.customer} · {o.days} días · Bs {rup(o.pending)}</button>)}</div>}</div>
+   <button type="button" className="ev-section-link" onClick={()=>setTab(item.tab)}>Ver <span aria-hidden="true">→</span></button>
+  </li>)}</ul>
+ </section>;
+}
+// E3-06: historial de compras del cliente, cargado solo al abrirlo.
+function CustomerHistory({customer,insight,onOpenOrder}){
+ const [rows,setRows]=useState(null),[error,setError]=useState('');
+ useEffect(()=>{let live=true;loadCustomerHistory(customer.id).then(r=>{if(live)setRows(r);}).catch(e=>{if(live){setRows([]);setError(e.message);}});return ()=>{live=false;};},[customer.id]);
+ const seg=segmentInfo(insight?.segment);
+ return <div className="ev-customer-history surface pad">
+  {insight&&<dl className="ev-history-facts">
+   <div><dt>Pedidos</dt><dd>{insight.orders}</dd></div>
+   <div><dt>Total comprado</dt><dd>{formatBs(centsFromBs(insight.amount))}</dd></div>
+   <div><dt>Saldo pendiente</dt><dd>{formatBs(centsFromBs(insight.pending))}</dd></div>
+   <div><dt>Frecuencia</dt><dd>{insight.avg_days?'Cada ~'+insight.avg_days+' días':'—'}</dd></div>
+  </dl>}
+  {seg&&<p className="small-note"><b>{seg.label}:</b> {seg.detail}. {daysLabel(insight.days_since)}.</p>}
+  {rows===null?<div className="ev-skeleton-list" role="status" aria-label="Cargando historial"><span/><span/><span/></div>:
+   rows.length?<ul className="ev-history-list">{rows.map(o=><li key={o.order_id}>
+    <div><strong>{displayDate(o.confirmed_at)}</strong><small>#{o.reference} · {rup(o.units)} prendas{o.from_client?' · 📱 Pedido del cliente':''}{o.archived?' · Archivado':''}</small></div>
+    <div className="ev-history-end"><b>{formatBs(centsFromBs(o.total))}</b>
+     {Number(o.pending)>0?<small className="ev-history-due">Saldo {formatBs(centsFromBs(o.pending))}</small>:<small>{statusLabels[o.status]||o.status}</small>}
+     {onOpenOrder&&!o.archived&&<button type="button" className="ev-section-link" onClick={()=>onOpenOrder(o.order_id)}>Abrir <span aria-hidden="true">→</span></button>}</div>
+   </li>)}</ul>:<p className="small-note">{error||'Este cliente todavía no tiene pedidos.'}</p>}
+ </div>;
+}
 function Dashboard({data,setTab,onStartOrder,onOpenOrder,canManage=true}){
  const activeModels=prioritizeModels(data.models);
  const now=Date.now();
@@ -239,6 +279,7 @@ function Dashboard({data,setTab,onStartOrder,onOpenOrder,canManage=true}){
    <SummaryCard symbol="▧" label="Modelos con stock" value={modelsWithStock}/>
   </div>
   {blocked.length>0&&<Notice type="error">{blocked.length} modelo(s) están en revisión y no admiten nuevos pedidos.</Notice>}
+  <AlertsPanel version={data.loadedAt||data.orders.length+':'+data.payments.length} setTab={setTab} onOpenOrder={onOpenOrder} canManage={canManage}/>
   <CatalogShare onOpenCustomers={canManage?()=>setTab('customers'):null}/>
 
   <section className="ev-zone ev-zone-catalog" aria-labelledby="ev-models-heading">
@@ -658,9 +699,39 @@ function CustomerLinkPanel({customer,onStatus=()=>{}}){
   {hint&&<p role="status" className="small-note">{hint}</p>}
  </div>;
 }
-function ClientPanel({data,onCreate,onUpdate,busy,canEdit=true}){
- const [search,setSearch]=useState(''),[editing,setEditing]=useState(null);
- const clients=findBookingCustomers(data.customers,search);
+// Solicitudes de enlace por número: el administrador envía el enlace personal o descarta (no da acceso por sí sola).
+function LinkRequests({customers}){
+ const [items,setItems]=useState(null),[open,setOpen]=useState(null),[hint,setHint]=useState(''),[working,setWorking]=useState(false);
+ useEffect(()=>{let live=true;loadLinkRequests().then(r=>{if(live)setItems(r);}).catch(e=>{if(live){setItems([]);setHint(e.message);}});return ()=>{live=false;};},[]);
+ if(!items?.length)return hint?<p role="status" className="small-note">{hint}</p>:null;
+ const byId=new Map(customers.map(c=>[c.id,c]));
+ async function resolve(id,status){
+  setWorking(true);setHint('');
+  try{await resolveLinkRequest(id,status);setItems(list=>list.filter(r=>r.id!==id));if(open===id)setOpen(null);setHint(status==='sent'?'Solicitud marcada como atendida.':'Solicitud descartada.');}
+  catch(e){setHint(e.message);}finally{setWorking(false);}
+ }
+ return <section className="surface pad ev-link-requests" aria-label="Solicitudes de enlace">
+  <h2>📩 {items.length} solicitud(es) de enlace</h2>
+  <p className="small-note">Clientes que escribieron su número para recibir su enlace. Envíalo por WhatsApp y marca la solicitud como atendida.</p>
+  {items.map(r=>{const c=r.customer_id?byId.get(r.customer_id):null;return <div className="ev-link-request-row" key={r.id}>
+   <div className="ev-link-request-info"><strong>{c?c.name:'Número no registrado'}</strong><small>+{r.whatsapp} · {displayDate(r.created_at)}</small>
+    {!c&&<small>Regístralo como cliente si corresponde y luego envíale su enlace.</small>}</div>
+   <div className="ev-client-actions">{c&&<button type="button" className="button button-primary" disabled={working} aria-expanded={open===r.id} onClick={()=>setOpen(open===r.id?null:r.id)}>{open===r.id?'Cerrar':'🔗 Enviar enlace'}</button>}
+    {c&&<button type="button" className="button button-outline" disabled={working} onClick={()=>resolve(r.id,'sent')}>Atendida</button>}
+    <button type="button" className="button button-outline" disabled={working} onClick={()=>resolve(r.id,'dismissed')}>Descartar</button></div>
+   {c&&open===r.id&&<CustomerLinkPanel customer={c}/>}
+  </div>;})}
+  {hint&&<p role="status" className="small-note">{hint}</p>}
+ </section>;
+}
+function ClientPanel({data,onCreate,onUpdate,busy,canEdit=true,onOpenOrder=null}){
+ const [search,setSearch]=useState(''),[editing,setEditing]=useState(null),[segment,setSegment]=useState('');
+ // E3-05/06: perfil y frecuencia de cada cliente (una consulta; null si la base aún no tiene la función).
+ const [insights,setInsights]=useState(null);
+ useEffect(()=>{let live=true;loadCustomerInsights().then(m=>{if(live)setInsights(m);}).catch(()=>{if(live)setInsights(null);});return ()=>{live=false;};},[data.orders.length,data.customers.length]);
+ const counts=segmentCounts(insights);
+ const found=findBookingCustomers(data.customers,search);
+ const clients=segment&&insights?found.filter(c=>insights.get(c.id)?.segment===segment):found;
  const list=useRecordList(clients,'created_at');
  const {view}=list;
  // R2: estado del enlace personal visible en cada ficha (una consulta; solo administradores).
@@ -670,6 +741,7 @@ function ClientPanel({data,onCreate,onUpdate,busy,canEdit=true}){
  const activeLinks=links?[...links.values()].filter(l=>!l.revoked_at).length:0;
  return <>
   <SectionHead eyebrow="DIRECTORIO COMERCIAL" title="Clientes"/>
+  {canEdit&&<LinkRequests customers={data.customers}/>}
   <div className="two-columns customer-layout">
    <section className="surface pad"><h2>Registrar cliente</h2>
     <p className="muted">Indica si compra para retiro o para envíos. Si recibe envíos, registra siempre su destino habitual.</p>
@@ -678,14 +750,22 @@ function ClientPanel({data,onCreate,onUpdate,busy,canEdit=true}){
     {canEdit&&links&&<p className="ev-link-summary">🔗 {activeLinks} de {data.customers.length} clientes tienen enlace personal para ver precios y pedir. Usa «Enviar enlace» en cada ficha.</p>}
     <label className="search"><span aria-hidden>⌕</span><input type="search" aria-label="Buscar cliente"
      value={search} placeholder="Buscar nombre o WhatsApp…" disabled={busy} onChange={e=>{setSearch(e.target.value);list.setPage(1);setEditing(null);}}/></label>
+    {insights&&<div className="ev-segment-filter" role="group" aria-label="Filtrar por frecuencia de compra">
+     <button type="button" className="ev-segment-chip" aria-pressed={!segment} onClick={()=>{setSegment('');list.setPage(1);setEditing(null);}}>Todos ({data.customers.length})</button>
+     {SEGMENTS.filter(([key])=>counts[key]>0).map(([key,label,detail])=><button type="button" key={key} title={detail} className={'ev-segment-chip ev-seg-'+key} aria-pressed={segment===key}
+      onClick={()=>{setSegment(segment===key?'':key);list.setPage(1);setEditing(null);}}>{label} ({counts[key]})</button>)}
+    </div>}
     <RecordListControls list={list} dateLabel="Fecha de registro del cliente" busy={busy} onChange={()=>setEditing(null)}/>
     {view.total?<div className="client-list">{view.items.map(c=>{
       const reservations=data.reservations.filter(r=>r.customer_id===c.id).length;
       const orders=data.orders.filter(o=>o.customer_id===c.id&&!o.archived_at).length;
       const link=links?.get(c.id),linkActive=Boolean(link&&!link.revoked_at);
+      const insight=insights?.get(c.id),seg=segmentInfo(insight?.segment);
       return <div className="client-record" key={c.id}><div className="client-row"><span className="avatar">{initials(c.name)}</span>
        <div><strong>{c.name}</strong><small>{c.whatsapp} · {deliveryLabel(c.delivery_preference)}{c.shipping_destination?' · '+c.shipping_destination:''}</small><span>{orders} pedidos{reservations>0?' · '+reservations+' registro(s) anterior(es)':''}</span>
-        {canEdit&&links&&<span className={'ev-link-badge '+(linkActive?'on':'off')}>{linkActive?'🔗 Enlace activo':link?'Enlace revocado':'Sin enlace personal'}</span>}</div>
+        {seg&&<span className={'ev-segment-badge ev-seg-'+seg.key} title={seg.detail}>{seg.label}{insight.orders>0?' · '+daysLabel(insight.days_since).toLowerCase():''}</span>}
+        {canEdit&&links&&<span className={'ev-link-badge '+(linkActive?'on':'off')}>{linkActive?'🔗 Enlace activo':link?'Enlace revocado':'Sin enlace personal'}</span>}
+        <button type="button" className="ev-history-toggle" aria-expanded={editing==='history:'+c.id} onClick={()=>setEditing(editing==='history:'+c.id?null:'history:'+c.id)}>{editing==='history:'+c.id?'Ocultar historial':'🕘 Ver historial'}</button></div>
        {canEdit&&<div className="ev-client-actions"><button className={'button '+(linkActive?'button-outline':'button-primary')} type="button" disabled={busy} aria-expanded={editing==='link:'+c.id}
          onClick={()=>setEditing(editing==='link:'+c.id?null:'link:'+c.id)}>{editing==='link:'+c.id?'Cerrar enlace':linkActive?'🔗 Enlace personal':'🔗 Enviar enlace'}</button>
         <button className="button button-outline" type="button" disabled={busy}
@@ -693,6 +773,7 @@ function ClientPanel({data,onCreate,onUpdate,busy,canEdit=true}){
        {editing===c.id&&<ClientEditForm key={c.id+'-'+c.updated_at} customer={c}
         onSave={onUpdate} onCancel={()=>setEditing(null)} busy={busy} customers={data.customers}/>}
        {canEdit&&editing==='link:'+c.id&&<CustomerLinkPanel customer={c} onStatus={updateLink}/>}
+       {editing==='history:'+c.id&&<CustomerHistory customer={c} insight={insight} onOpenOrder={onOpenOrder}/>}
       </div>
     })}</div>:<Empty title="Sin clientes coincidentes" detail="Registra una ficha o cambia la búsqueda."/>}
     <ListPager view={view} onPage={p=>{list.setPage(p);setEditing(null);}} label="Páginas de clientes" busy={busy}/>
@@ -1613,6 +1694,16 @@ function Login({onLogin,onRetryLogout,logoutPending,busy,error,booting=false}){
  </section></main>;
 }
 export default function HomePage(){return <ConfirmationProvider><EvaliaWorkspace/></ConfirmationProvider>;}
+// Esqueleto del panel mientras llegan los datos (reemplaza «Cargando…»): misma estructura que el Resumen.
+function WorkspaceSkeleton(){
+ return <div className="ev-workspace-skeleton" role="status" aria-live="polite" aria-label="Cargando productos y registros">
+  <span className="ev-skeleton ev-sk-title"/>
+  <div className="ev-sk-metrics"><span className="ev-skeleton"/><span className="ev-skeleton"/></div>
+  <div className="ev-sk-cards">{[0,1,2,3].map(i=><span key={i} className="ev-skeleton"/>)}</div>
+  <div className="ev-skeleton-list"><span/><span/><span/></div>
+  <span className="ev-sr-only">Cargando productos y registros…</span>
+ </div>;
+}
 function EvaliaWorkspace(){
  const {cancel:cancelConfirmation,isOpen:confirmationOpen}=useConfirmation();
  const [tab,setTab]=useState('home'),[data,setData]=useState(null),[ready,setReady]=useState(false);
@@ -1687,7 +1778,10 @@ function EvaliaWorkspace(){
   }
   if(generation!==authGeneration.current)return 'cancelled';
   pendingIdentity.current=null;setMfaGate(null);setCanEnrollMfa(state.factors.length===0);authorizedUser.current=user.id;setAuthenticated(true);setForbidden(false);
-  try{await refresh();}catch{setError('Acceso autorizado, pero no se pudieron cargar los datos. Pulsa Actualizar.');}
+  // Panel progresivo: el acceso ya está verificado, así que se muestra el panel con esqueletos de carga y los datos
+  // llegan después (sin esperar la carga completa para pintar). Las guardas de generación descartan respuestas viejas.
+  const identity=user.id;
+  refresh().catch(()=>{if(authorizedUser.current===identity)setError('Acceso autorizado, pero no se pudieron cargar los datos. Pulsa Actualizar.');});
   return 'authorized';
  },[db,refresh]);
  useEffect(()=>{
@@ -1975,7 +2069,7 @@ function EvaliaWorkspace(){
     {process.env.NEXT_PUBLIC_EVALIA_STATIC_PREVIEW==='1'&&<Notice>Vista administrativa de prueba alojada en GitHub Pages y conectada a Supabase. Los enlaces privados de clientes necesitan un servidor Next.js.</Notice>}
     <ToastNotifications error={error} message={message}
       onCloseError={()=>setError('')} onCloseMessage={()=>setMessage('')}/>
-    {!data?<div className="loading">{error?'No se pudieron obtener los registros. Revisa el error y pulsa Actualizar.':'Cargando productos y registros…'}</div>:
+    {!data?(error?<div className="loading">No se pudieron obtener los registros. Revisa el error y pulsa Actualizar.</div>:<WorkspaceSkeleton/>):
       tab==='home'?<Dashboard data={data} setTab={navigate} onStartOrder={startOrderWithModel} onOpenOrder={viewOrder} canManage={canManage}/>:
       seller&&!SELLER_TABS.includes(tab)?<Notice type="error">Esta sección no está disponible para el rol vendedor.</Notice>:
       tab==='catalog'?<Catalog data={data} onSaveColor={addColor} onCreateModel={addModel} onAdjust={updateStock} onUpdateModel={saveModelEdit} onArchive={archiveProduct} onCleanup={cleanArchivedPhotos} onReactivate={reactivate} onOptimizePhotos={optimizePhotos} busy={busy}/>: 
@@ -1984,7 +2078,7 @@ function EvaliaWorkspace(){
       tab==='payments'?<PaymentReview data={data} onReview={approve} onSaveQr={saveQr} busy={busy} canManageQr={owner}/>: 
       tab==='stats'?(owner?<OwnerStats/>:<Notice type="error">Estadísticas exclusivas del propietario.</Notice>):
       tab==='security'?(owner?<AdminAccounts/>:<Notice type="error">Acceso exclusivo del propietario.</Notice>):  
-      <ClientPanel data={data} onCreate={addClient} onUpdate={saveCustomerEdit} busy={busy} canEdit={canManage}/>}
+      <ClientPanel data={data} onCreate={addClient} onUpdate={saveCustomerEdit} busy={busy} canEdit={canManage} onOpenOrder={viewOrder}/>}
    </main>
    <footer className="footer">EVALIA · Destaca en cada detalle <span>Panel administrativo · Moneda Bs · Zona horaria Bolivia</span></footer>
   </div>

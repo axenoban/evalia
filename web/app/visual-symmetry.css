@@ -86,3 +86,63 @@
 .ev-boot-checking{display:none}
 html.ev-has-session .ev-boot-checking{display:grid}
 html.ev-has-session .ev-boot-login{display:none}
+
+/* Solicitudes de enlace por número (Clientes). */
+.ev-link-requests{margin:0 0 16px;border-left:4px solid var(--plum)}
+.ev-link-requests h2{margin:0 0 4px}
+.ev-link-request-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-top:1px solid #f1ebef}
+.ev-link-request-info{display:grid;gap:2px;min-width:0}
+.ev-link-request-info small{color:var(--muted)}
+.ev-link-request-row>.ev-customer-link{flex:1 1 100%}
+
+/* E3-09/10: alertas del Resumen. */
+.ev-alerts{margin:0 0 18px;padding:14px 16px;border:1px solid #ead9e3;border-radius:16px;background:#fff}
+.ev-alerts h2{margin:0 0 8px;font-size:16px}
+.ev-alert-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.ev-alert{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;border-left:4px solid #c9b6c2;background:#faf6f8}
+.ev-alert-error{border-left-color:#b23a48;background:#fcf0f2}
+.ev-alert-warning{border-left-color:#c58a2b;background:#fdf6ec}
+.ev-alert-info{border-left-color:#6d5a8c;background:#f5f2fa}
+.ev-alert-text{display:grid;gap:3px;min-width:0}
+.ev-alert-text small{color:var(--muted);line-height:1.4;overflow-wrap:anywhere}
+.ev-alert-orders{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.ev-alert-order{min-height:36px;padding:6px 10px;border:1px solid #e6cfd6;border-radius:999px;background:#fff;color:#7a2c3a;font-size:12px;font-weight:700;cursor:pointer}
+.ev-alert>.ev-section-link{flex:none;white-space:nowrap}
+
+/* E3-05/06: frecuencia de compra y historial del cliente. */
+.ev-segment-filter{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.ev-segment-chip{min-height:36px;padding:6px 12px;border:1px solid #e4d8e1;border-radius:999px;background:#fff;color:#5b4655;font-size:12px;font-weight:700;cursor:pointer}
+.ev-segment-chip[aria-pressed=true]{background:var(--plum);border-color:var(--plum);color:#fff}
+.ev-segment-badge{display:inline-flex;width:fit-content;margin-top:5px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;line-height:1.5;background:#efeaf0;color:#5b4655}
+.ev-segment-badge.ev-seg-frecuente{background:#e6f3ea;color:#1e6b45}
+.ev-segment-badge.ev-seg-nuevo{background:#e9f0fa;color:#2b5797}
+.ev-segment-badge.ev-seg-en_riesgo{background:#fdf1e1;color:#8a5a2b}
+.ev-segment-badge.ev-seg-inactivo{background:#f3eeee;color:#7a6262}
+.ev-history-toggle{display:inline-flex;width:fit-content;margin-top:6px;padding:4px 0;min-height:32px;border:0;background:none;color:var(--plum);font-size:12px;font-weight:800;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.ev-customer-history{margin-top:10px}
+.ev-history-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 10px}
+.ev-history-facts>div{padding:8px 10px;border-radius:10px;background:#faf5f8}
+.ev-history-facts dt{font-size:11px;color:var(--muted)}
+.ev-history-facts dd{margin:2px 0 0;font-weight:800}
+@media(max-width:640px){.ev-history-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ev-history-list{list-style:none;margin:0;padding:0}
+.ev-history-list>li{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #f1ebef}
+.ev-history-list>li>div{display:grid;gap:2px;min-width:0}
+.ev-history-list small{color:var(--muted)}
+.ev-history-end{text-align:right;justify-items:end}
+.ev-history-list .ev-history-due{color:#a12e3c;font-weight:700}
+
+/* Esqueletos de carga: bloques suaves en lugar de «Cargando…». */
+@keyframes ev-shimmer{0%{background-position:-200px 0}100%{background-position:calc(200px + 100%) 0}}
+.ev-skeleton,.ev-skeleton-list>span{display:block;border-radius:10px;background:#f1e9ee linear-gradient(90deg,#f1e9ee 0,#faf5f8 50%,#f1e9ee 100%) no-repeat;background-size:200px 100%;animation:ev-shimmer 1.2s ease-in-out infinite}
+.ev-skeleton-list{display:grid;gap:8px}
+.ev-skeleton-list>span{height:44px}
+@media(prefers-reduced-motion:reduce){.ev-skeleton,.ev-skeleton-list>span{animation:none}}
+.ev-workspace-skeleton{display:grid;gap:16px}
+.ev-sk-title{height:34px;width:min(260px,60%)}
+.ev-sk-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ev-sk-metrics>span{height:92px;border-radius:16px}
+.ev-sk-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.ev-sk-cards>span{height:240px;border-radius:16px}
+@media(max-width:520px){.ev-sk-cards>span:nth-child(n+3){display:none}}
+.ev-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

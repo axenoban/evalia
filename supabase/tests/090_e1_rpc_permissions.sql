@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
-select plan(216);
+select plan(222);
 -- Inventario cerrado: toda ampliación exige revisión explícita.
 create temporary table e1_expected(sig text primary key, authenticated boolean, service boolean);
 insert into e1_expected values
@@ -63,8 +63,10 @@ insert into e1_expected values
  ('public.revoke_evalia_customer_link(uuid)',true,false),
  ('public.get_evalia_public_catalog()',false,true),
  ('public.client_evalia_customer_session(text)',false,true),
+ ('public.client_evalia_customer_payment(text,uuid,numeric,text,uuid)',false,true),
+ ('public.request_evalia_customer_link(text)',false,true),
  ('public.create_evalia_client_order(text,jsonb,uuid,text,text)',false,true);
-select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef),56,'Inventario de SECURITY DEFINER');
+select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef),58,'Inventario de SECURITY DEFINER');
 select is((select count(*)::integer from e1_expected e where to_regprocedure(e.sig) is null),0,'Todas las firmas existen');
 select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef and not coalesce(p.proconfig @> array['search_path=""'],false)),0,'Todas tienen search_path vacío');
 select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace cross join lateral aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a where n.nspname='public' and p.prosecdef and a.grantee=0 and a.privilege_type='EXECUTE'),0,'Ninguna concede EXECUTE a PUBLIC');

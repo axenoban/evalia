@@ -48,3 +48,19 @@ El formulario limita docenas y colores por la disponibilidad libre devuelta a la
 - **«✎ Corregir error de carga»** (`correct_published`, con confirmación): fija las Publicadas correctas sin contar venta.
 - **Estadísticas y Excel:** ventas físicas en prendas y monto estimado a precio lista del momento (cada venta guarda `price_dozen_bs`); referencia, no cobro verificado.
 - El total en mano lo calcula el servidor con la fila de inventario bloqueada. Migraciones `20261128210000_stock_corregir_disponibles.sql` y `20261128220000_stock_ventas_fisicas.sql`; pgTAP 099 y 100. `set_total` se conserva por compatibilidad (las bajas antiguas por `set_total` no se cuentan como venta).
+
+## Mejoras finales (decisión del propietario, 01-12-2026)
+### R2b — El cliente informa su pago desde su enlace
+- En `/cliente` aparece «Informar un pago»: QR de EVALIA (solo si está verificado como reutilizable), pedido activo, monto (por defecto el saldo) y foto del comprobante (se comprime en el teléfono).
+- El aviso queda **por verificar**: solo un pago aprobado por un administrador reduce el saldo. El cliente ve «En revisión: Bs X» en su pedido.
+- Seguridad: solo el servidor llama a `client_evalia_customer_payment` (service_role). La base vuelve a comprobar que el pedido es de ese cliente, está activo y sin archivar, que el comprobante está cargado en la carpeta de ese pedido, idempotencia por solicitud y máximo 5 avisos por pedido y hora. Tras un corte de conexión el comprobante se conserva para que el reintento no duplique.
+### Pedir el enlace escribiendo el número
+- En `/catalogo` y en la página de enlace inactivo, el cliente escribe su WhatsApp. Esto **no da acceso**: crea una solicitud que el administrador ve en Clientes («📩 solicitudes de enlace») y atiende enviando el enlace personal por WhatsApp.
+- La respuesta es siempre igual (no revela si el número es cliente). Límites: 3 solicitudes por número cada 24 h, una pendiente por cliente, 30 de números no registrados por hora; campo trampa contra robots. Coincide por número completo o por los últimos 8 dígitos, solo si hay un único cliente.
+### Perfil y frecuencia de clientes (E3-05/06) e historial
+- Cada ficha muestra su segmento y hace cuánto pidió; filtro por segmento en Clientes y «🕘 Ver historial» (últimos 30 pedidos con total, saldo y origen).
+- Segmentos: **frecuente** 3+ pedidos y último ≤ 30 días · **activo** último ≤ 45 días · **nuevo** un pedido en ≤ 45 días · **en riesgo** 46–90 días · **inactivo** > 90 días · **sin compras**.
+### Alertas (E3-09/10)
+- «🔔 Para atender hoy» en el Resumen (solo si hay algo): saldo vencido (> 7 días, con los 5 más antiguos para abrirlos), pagos por verificar, pedidos sin preparar (> 3 días), solicitudes de enlace, modelos con menos de una docena libre, agotados y clientes en riesgo. El vendedor no ve los avisos de administración.
+- Las tres consultas son de solo lectura y SECURITY INVOKER: respetan los permisos de quien consulta. Umbrales ajustables en una migración futura.
+- Migraciones `20261201120000`, `20261201121000`, `20261201122000`; pgTAP `102` y auditoría `090` (58 funciones SECURITY DEFINER).

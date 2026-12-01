@@ -261,6 +261,20 @@ export async function issueCustomerLink(customerId){
 export async function revokeCustomerLink(customerId){
  return unwrap(await client().rpc('revoke_evalia_customer_link',{p_customer_id:customerId}),'Revocar enlace del cliente');
 }
+// Solicitudes de enlace hechas por número de WhatsApp (RLS: solo administradores).
+export async function loadLinkRequests(){
+ const {data,error}=await client().from('customer_link_requests').select('id,customer_id,whatsapp,created_at').eq('status','pending').order('created_at',{ascending:false}).limit(50);
+ if(error)throw new Error('Solicitudes de enlace: '+error.message);
+ return data||[];
+}
+export async function resolveLinkRequest(id,status){
+ if(!['sent','dismissed'].includes(status))throw Error('Estado inválido');
+ const db=client(),{data:auth}=await db.auth.getUser();
+ const {data,error}=await db.from('customer_link_requests').update({status,resolved_at:new Date().toISOString(),resolved_by:auth?.user?.id}).eq('id',id).eq('status','pending').select('id');
+ if(error)throw new Error('Atender solicitud: '+error.message);
+ if(!data?.length)throw new Error('La solicitud ya fue atendida.');
+ return true;
+}
 // Estado del enlace de todos los clientes en una sola consulta (RLS: solo administradores).
 export async function customerLinkStatuses(){
  const {data,error}=await client().from('customer_access_links').select('customer_id,version,issued_at,revoked_at');
@@ -308,4 +322,22 @@ export async function loadOwnerStats(lower,upper){
 }
 export async function exportOwnerOrders(lower,upper){
   return unwrap(await client().rpc('evalia_excel_report',{p_from:lower,p_to:upper}),'Exportación');
+}
+// E3-05/06 y E3-09/10: perfil, frecuencia, historial y alertas (solo lectura, SECURITY INVOKER con RLS).
+// Tolerantes a una base sin la migración 20261201122000: devuelven null y la vista simplemente no se muestra.
+function missingFunction(error){return ['PGRST202','42883'].includes(error?.code);}
+export async function loadCustomerInsights(){
+ const {data,error}=await client().rpc('get_evalia_customer_insights');
+ if(error){if(missingFunction(error))return null;throw new Error('Perfil de clientes: '+error.message);}
+ return new Map((data||[]).map(r=>[r.customer_id,r]));
+}
+export async function loadCustomerHistory(customerId){
+ const {data,error}=await client().rpc('get_evalia_customer_history',{p_customer_id:customerId});
+ if(error)throw new Error('Historial del cliente: '+error.message);
+ return data||[];
+}
+export async function loadAlerts(){
+ const {data,error}=await client().rpc('get_evalia_alerts');
+ if(error){if(missingFunction(error))return null;throw new Error('Alertas: '+error.message);}
+ return data;
 }

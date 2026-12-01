@@ -63,3 +63,13 @@
 .ev-cart-extras{border-top:1px solid #ebdfe6;margin-top:12px}
 .ev-cart-extras summary{cursor:pointer;color:#634453;font-weight:600;padding:14px 2px}
 .ev-cart-extras summary:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+/* R2b: aviso de pago desde el enlace del cliente. */
+.ev-pay-form{display:grid;gap:12px}
+.ev-pay-qr{display:grid;justify-items:center;gap:8px;padding:12px;border:1px dashed var(--line);border-radius:14px;background:#fff}
+.ev-pay-qr img{width:min(220px,70vw);height:auto;border-radius:10px}
+.ev-store-field select{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;color:var(--ink);background:#fff}
+/* Solicitud de enlace por número. */
+.ev-link-request{display:grid;gap:8px;margin-top:12px}
+.ev-link-request .ev-store-cta{justify-self:start}
+.ev-hp{position:absolute;left:-10000px;width:1px;height:1px;opacity:0}
+@media(max-width:520px){.ev-link-request .ev-store-cta{justify-self:stretch}}

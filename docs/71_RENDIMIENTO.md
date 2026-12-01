@@ -69,3 +69,12 @@ Medición local antes/después (mismo equipo y build de producción, mediana de 
 - `/catalogo` deja de ser dinámico: ISR con `revalidate=60`. Decisión del propietario: «Disponible/Agotado» puede tardar hasta 60 s en actualizarse; el pedido del cliente siempre valida stock real al confirmar.
 - Un error al regenerar conserva la última versión buena (no se cachea «no disponible»); solo durante el build se muestra el aviso.
 - El botón «Hacer mi pedido» se resuelve en el navegador: el enlace personal deja un indicador `evalia_cliente=1` (sin datos ni token) y, si existe, se consulta `/api/cliente-estado` (sin caché, solo `active`). Sin indicador no hay consulta.
+
+### Resultado del Paquete 3 en producción (`7a56d2a`, mediana de 3)
+`/catalogo` servido desde la CDN de Vercel (`x-vercel-cache: HIT`, TTFB ≈ 0,15 s frente a ≈ 0,9 s dinámico), peso 447 KB, carga total 3,2 s (antes 8,8 s en el Paquete 1), CLS 0. Sin migraciones; aprobado por el propietario el 01-12-2026.
+
+## Paquete final de rendimiento (01-12-2026)
+1. **Panel progresivo:** tras verificar el acceso se muestra el panel de inmediato y los datos llegan después (antes se esperaba la carga completa). Las guardas de generación descartan respuestas viejas y un error de carga se informa sin cerrar la sesión.
+2. **Esqueletos de carga:** el panel, Estadísticas, Usuarios y el historial del cliente muestran bloques con la forma del contenido en lugar de «Cargando…» (sin animación con «reducir movimiento»).
+3. **Speed Insights (métricas reales):** incluido pero **apagado**. Se activa con `NEXT_PUBLIC_EVALIA_SPEED_INSIGHTS=1` en Vercel y habilitando Speed Insights en el proyecto (puede tener costo según el plan). Nunca envía rutas de enlaces personales (`/c/`, `/p/`) ni parámetros.
+4. **Carga de pedidos:** revisada y sin cambios. El espacio de trabajo ya trae solo cabeceras de pedidos (≈ 7 columnas) y las líneas de los 5 pedidos del Resumen; el detalle, saldo y entrega se cargan por página (Paquete 4). Con el volumen actual (decenas de pedidos) limitar más no mejora el tiempo de forma medible. Revisar al superar ≈ 2.000 pedidos: entonces conviene paginar también las cabeceras archivadas.

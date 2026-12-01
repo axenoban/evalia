@@ -2,6 +2,7 @@ import {getServiceDb,signCatalogPhotos} from '../../lib/server-private.js';
 import {BrandMark} from '../brand.jsx';
 import CatalogGrid from './catalog-grid.jsx';
 import CatalogCta from './catalog-cta.jsx';
+import LinkRequestForm from './link-request-form.jsx';
 import './storefront.css';
 
 // Paquete 3 (guía, puntos 20/01): el catálogo es igual para todos, así que se guarda en la CDN y se regenera
@@ -35,6 +36,7 @@ export default async function PublicCatalog(){
   <section className="ev-store-intro">
    <h1>Catálogo mayorista</h1>
    <p>Precios por docena. Pedido mínimo por modelo: una docena surtida o media docena (6 colores distintos). Para pedir necesitas tu enlace personal, que EVALIA envía por WhatsApp a clientes registrados.</p>
+   <LinkRequestForm/>
   </section>
   {failed?<p className="ev-store-empty">El catálogo no está disponible en este momento. Intenta nuevamente en unos minutos.</p>:<CatalogGrid items={items}/>}
  </div></main>;
