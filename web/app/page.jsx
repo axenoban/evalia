@@ -25,7 +25,7 @@ import {ConfirmationProvider,useConfirmation} from './confirmation-dialog.jsx';
 import { buildOrderWhatsAppMessage } from '../lib/order-whatsapp.js';
 import { formatAvailableDozens, formatModelDozenPrice, prioritizeModels, isRecentModel, countModelsWithStock } from '../lib/dashboard-presentation.js';
 import {validateDelivery,deliveryLabel} from '../lib/delivery.js';
-import {matchingCustomers,normalizedWhatsApp} from '../lib/customer-duplicates.js';
+import {matchingCustomers,normalizedWhatsApp,displayWhatsApp,duplicatePhoneIds} from '../lib/customer-duplicates.js';
 import {printOrder} from '../lib/order-print.js';
 import {canAddModelToOrder,initialModelPortion} from '../lib/order-selection.js';
 import {matchesSearch} from '../lib/search-text.js';
@@ -707,19 +707,26 @@ function LinkRequests({customers}){
  const byId=new Map(customers.map(c=>[c.id,c]));
  async function resolve(id,status){
   setWorking(true);setHint('');
-  try{await resolveLinkRequest(id,status);setItems(list=>list.filter(r=>r.id!==id));if(open===id)setOpen(null);setHint(status==='sent'?'Solicitud marcada como atendida.':'Solicitud descartada.');}
+  try{await resolveLinkRequest(id,status);setItems(list=>list.filter(r=>r.id!==id));if(open?.id===id)setOpen(null);setHint(status==='sent'?'Solicitud marcada como atendida.':'Solicitud descartada.');}
   catch(e){setHint(e.message);}finally{setWorking(false);}
  }
  return <section className="surface pad ev-link-requests" aria-label="Solicitudes de enlace">
   <h2>📩 {items.length} solicitud(es) de enlace</h2>
   <p className="small-note">Clientes que escribieron su número para recibir su enlace. Envíalo por WhatsApp y marca la solicitud como atendida.</p>
-  {items.map(r=>{const c=r.customer_id?byId.get(r.customer_id):null;return <div className="ev-link-request-row" key={r.id}>
-   <div className="ev-link-request-info"><strong>{c?c.name:'Número no registrado'}</strong><small>+{r.whatsapp} · {displayDate(r.created_at)}</small>
-    {!c&&<small>Regístralo como cliente si corresponde y luego envíale su enlace.</small>}</div>
-   <div className="ev-client-actions">{c&&<button type="button" className="button button-primary" disabled={working} aria-expanded={open===r.id} onClick={()=>setOpen(open===r.id?null:r.id)}>{open===r.id?'Cerrar':'🔗 Enviar enlace'}</button>}
-    {c&&<button type="button" className="button button-outline" disabled={working} onClick={()=>resolve(r.id,'sent')}>Atendida</button>}
+  {items.map(r=>{
+   // El número se reconoce con o sin +591: si el servidor no pudo elegir (ficha repetida), se ofrecen las coincidencias.
+   const linked=r.customer_id?byId.get(r.customer_id):null;
+   const candidates=linked?[linked]:matchingCustomers(customers,r.whatsapp);
+   const c=candidates.length===1?candidates[0]:null;
+   const chosen=open?.id===r.id?candidates.find(x=>x.id===open.customer):null;
+   return <div className="ev-link-request-row" key={r.id}>
+   <div className="ev-link-request-info"><strong>{c?c.name:candidates.length>1?'Número en '+candidates.length+' fichas: '+candidates.map(x=>x.name).join(' · '):'Número no registrado'}</strong><small>{displayWhatsApp(r.whatsapp)} · {displayDate(r.created_at)}</small>
+    {!candidates.length&&<small>Regístralo como cliente si corresponde y luego envíale su enlace.</small>}
+    {candidates.length>1&&<small>⚠ Este número está repetido en varias fichas. Envía el enlace a la ficha correcta y corrige la otra.</small>}</div>
+   <div className="ev-client-actions">{candidates.map(x=><button key={x.id} type="button" className="button button-primary" disabled={working} aria-expanded={chosen?.id===x.id} onClick={()=>setOpen(chosen?.id===x.id?null:{id:r.id,customer:x.id})}>{chosen?.id===x.id?'Cerrar':candidates.length>1?'🔗 Enlace a '+String(x.name).split(/\s+/)[0]:'🔗 Enviar enlace'}</button>)}
+    {candidates.length>0&&<button type="button" className="button button-outline" disabled={working} onClick={()=>resolve(r.id,'sent')}>Atendida</button>}
     <button type="button" className="button button-outline" disabled={working} onClick={()=>resolve(r.id,'dismissed')}>Descartar</button></div>
-   {c&&open===r.id&&<CustomerLinkPanel customer={c}/>}
+   {chosen&&<CustomerLinkPanel customer={chosen}/>}
   </div>;})}
   {hint&&<p role="status" className="small-note">{hint}</p>}
  </section>;
@@ -730,6 +737,7 @@ function ClientPanel({data,onCreate,onUpdate,busy,canEdit=true,onOpenOrder=null}
  const [insights,setInsights]=useState(null);
  useEffect(()=>{let live=true;loadCustomerInsights().then(m=>{if(live)setInsights(m);}).catch(()=>{if(live)setInsights(null);});return ()=>{live=false;};},[data.orders.length,data.customers.length]);
  const counts=segmentCounts(insights);
+ const duplicates=useMemo(()=>duplicatePhoneIds(data.customers),[data.customers]);
  const found=findBookingCustomers(data.customers,search);
  const clients=segment&&insights?found.filter(c=>insights.get(c.id)?.segment===segment):found;
  const list=useRecordList(clients,'created_at');
@@ -761,8 +769,10 @@ function ClientPanel({data,onCreate,onUpdate,busy,canEdit=true,onOpenOrder=null}
       const orders=data.orders.filter(o=>o.customer_id===c.id&&!o.archived_at).length;
       const link=links?.get(c.id),linkActive=Boolean(link&&!link.revoked_at);
       const insight=insights?.get(c.id),seg=segmentInfo(insight?.segment);
+      const repeated=duplicates.has(c.id);
       return <div className="client-record" key={c.id}><div className="client-row"><span className="avatar">{initials(c.name)}</span>
-       <div><strong>{c.name}</strong><small>{c.whatsapp} · {deliveryLabel(c.delivery_preference)}{c.shipping_destination?' · '+c.shipping_destination:''}</small><span>{orders} pedidos{reservations>0?' · '+reservations+' registro(s) anterior(es)':''}</span>
+       <div><strong>{c.name}</strong><small>{displayWhatsApp(c.whatsapp)} · {deliveryLabel(c.delivery_preference)}{c.shipping_destination?' · '+c.shipping_destination:''}</small><span>{orders} pedidos{reservations>0?' · '+reservations+' registro(s) anterior(es)':''}</span>
+        {repeated&&<span className="ev-duplicate-badge" title="Otra ficha tiene el mismo número (con o sin +591)">⚠ Número repetido en otra ficha</span>}
         {seg&&<span className={'ev-segment-badge ev-seg-'+seg.key} title={seg.detail}>{seg.label}{insight.orders>0?' · '+daysLabel(insight.days_since).toLowerCase():''}</span>}
         {canEdit&&links&&<span className={'ev-link-badge '+(linkActive?'on':'off')}>{linkActive?'🔗 Enlace activo':link?'Enlace revocado':'Sin enlace personal'}</span>}
         <button type="button" className="ev-history-toggle" aria-expanded={editing==='history:'+c.id} onClick={()=>setEditing(editing==='history:'+c.id?null:'history:'+c.id)}>{editing==='history:'+c.id?'Ocultar historial':'🕘 Ver historial'}</button></div>

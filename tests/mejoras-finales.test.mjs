@@ -122,3 +122,20 @@ test('Speed Insights no envía enlaces personales ni parámetros',async()=>{
  assert.equal(sanitizeVitalsUrl('https://evalia-nine.vercel.app/catalogo?x=1#y'),'https://evalia-nine.vercel.app/catalogo');
  assert.equal(sanitizeVitalsUrl('no es url'),null);
 });
+
+test('números de Bolivia con o sin +591 se reconocen como el mismo',async()=>{
+ const {displayWhatsApp,duplicatePhoneIds,matchingCustomers}=await import('../web/lib/customer-duplicates.js');
+ assert.equal(displayWhatsApp('68780744'),'+591 68780744');
+ assert.equal(displayWhatsApp('59168780744'),'+591 68780744');
+ assert.equal(displayWhatsApp('+591 6878-0744'),'+591 68780744');
+ assert.equal(displayWhatsApp('0059173439297'),'+591 73439297');
+ assert.equal(displayWhatsApp('5491122334455'),'+5491122334455');
+ const customers=[{id:'a',whatsapp:'59168780744'},{id:'b',whatsapp:'68780744'},{id:'c',whatsapp:'73439297'}];
+ assert.deepEqual([...duplicatePhoneIds(customers)].sort(),['a','b']);
+ assert.deepEqual(matchingCustomers(customers,'68780744').map(c=>c.id),['a','b']);
+ assert.deepEqual(matchingCustomers(customers,'+591 73439297').map(c=>c.id),['c']);
+ const links=section('LinkRequests');
+ assert.match(links,/matchingCustomers\(customers,r\.whatsapp\)/);
+ assert.match(links,/displayWhatsApp\(r\.whatsapp\)/);
+ assert.match(section('ClientPanel'),/duplicatePhoneIds\(data\.customers\)/);
+});

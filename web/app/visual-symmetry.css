@@ -146,3 +146,4 @@ html.ev-has-session .ev-boot-login{display:none}
 .ev-sk-cards>span{height:240px;border-radius:16px}
 @media(max-width:520px){.ev-sk-cards>span:nth-child(n+3){display:none}}
 .ev-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ev-duplicate-badge{display:inline-flex;width:fit-content;margin-top:5px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;line-height:1.5;background:#fdf1e1;color:#8a5a2b}
