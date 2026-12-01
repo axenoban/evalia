@@ -1,6 +1,6 @@
 /* R2: catálogo público y portal del cliente. Identidad EVALIA (ciruela, marfil), móvil primero, objetivos táctiles 44 px. */
 .ev-store{--plum:#58394f;--plum-soft:#f4ebf0;--ink:#342d38;--ink-soft:#665c69;--line:#ebdfe6;--ivory:#f8f5f2;--ok:#1e6b45;--off:#8a5a2b;
- min-height:100vh;background:var(--ivory);color:var(--ink);font-family:'DM Sans',system-ui,-apple-system,sans-serif;font-size:15px}
+ min-height:100vh;background:var(--ivory);color:var(--ink);font-family:var(--font-dm-sans),system-ui,-apple-system,sans-serif;font-size:15px}
 .ev-store-wrap{max-width:1180px;margin:0 auto;padding:16px 16px 48px}
 .ev-store-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:6px 0 14px}
 .ev-store-brand{display:flex;align-items:center;gap:10px;color:var(--plum)}

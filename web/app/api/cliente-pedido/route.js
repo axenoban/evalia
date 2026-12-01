@@ -1,5 +1,5 @@
 import {NextResponse} from 'next/server';
-import {customerFromCookie} from '../../../lib/server-private.js';
+import {customerFromCookie,isTransient} from '../../../lib/server-private.js';
 import {validateClientOrder,clientOrderError} from '../../../lib/client-order.js';
 
 export const runtime='nodejs';
@@ -17,7 +17,9 @@ export async function POST(request){
   if(!access)return reply({error:clientOrderError('42501')},403);
   const {data,error}=await access.db.rpc('create_evalia_client_order',{p_token_hash:access.hash,p_lines:body.lines,
    p_request_id:body.requestId,p_method:body.method,p_destination:body.destination});
+  // Tiempo agotado: el pedido pudo registrarse; reintentar con el mismo identificador no lo duplica.
+  if(isTransient(error))return reply({error:clientOrderError('timeout'),code:'timeout'},504);
   if(error)return reply({error:clientOrderError(error.code),code:error.code},error.code==='42501'?403:409);
   return reply({reference:data?.reference??null});
- }catch{return reply({error:clientOrderError('')},503);}
+ }catch(e){return reply({error:clientOrderError(e?.name==='ServiceUnavailable'?'timeout':''),code:e?.name==='ServiceUnavailable'?'timeout':undefined},503);}
 }

@@ -5,6 +5,7 @@ import {subtotalCents,formatBs} from '../../lib/domain.js';
 import {lineProblem,expectedPrice} from '../../lib/client-order.js';
 
 import {orderLimits} from '../../lib/client-limits.js';
+import {photoLoading} from '../../lib/image-priority.js';
 
 const QUICK_DOZENS=[0,1,2,3,4,5,6];
 // Pedido del cliente: mismas reglas que el panel (docenas surtidas, 0–11 colores distintos, mínimo 6 sin docena).
@@ -51,8 +52,8 @@ export default function ClientOrderForm({catalog,preference,destination}){
  return <div>
   {message&&<p className={'ev-store-msg '+message.type} role={message.type==='err'?'alert':'status'}>{message.text}</p>}
   <p className="ev-cart-note">Toca «Agregar» en los modelos que quieras. Cada modelo: docenas surtidas y, si deseas, unidades sueltas de colores distintos (mínimo 6 si no llevas docena).</p>
-  <div className="ev-store-grid" style={{margin:'10px 0'}}>{available.filter(m=>!cart[m.id]).map(m=><article key={m.id} className="ev-store-card">
-   <div className="ev-store-photo">{m.imageUrl?<img src={m.imageUrl} alt={'Modelo '+m.name} loading="lazy"/>:null}</div>
+  <div className="ev-store-grid" style={{margin:'10px 0'}}>{available.filter(m=>!cart[m.id]).map((m,i)=><article key={m.id} className="ev-store-card">
+   <div className="ev-store-photo">{m.imageUrl?<img src={m.imageUrl} alt={'Modelo '+m.name} width={480} height={480} {...photoLoading(i)}/>:null}</div>
    <div className="ev-store-body"><h2>{m.name}</h2><div className="ev-store-meta"><span>Talla {m.size}</span><span className="ev-store-price">{formatBs(subtotalCents(m.price,12))}</span></div>
     <button type="button" className="ev-store-cta" onClick={()=>add(m)}>＋ Agregar</button></div>
   </article>)}</div>

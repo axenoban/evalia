@@ -6,7 +6,7 @@
  --berry:var(--brand-accent);--rose:var(--brand-rose);--blush:var(--brand-soft);--bg:var(--brand-ivory);
  --border:#E4DBD9;--shadow:0 7px 24px #4D34430B;
 }
-html,body{font-family:Manrope,'DM Sans',system-ui,-apple-system,sans-serif}
+html,body{font-family:var(--font-manrope),var(--font-dm-sans),system-ui,-apple-system,sans-serif}
 .brand-icon{display:block;flex:none;width:46px;height:46px;background:transparent;box-shadow:none;border-radius:50%}
 .brand-large .brand-icon{width:70px;height:70px}
 .brand b{letter-spacing:.16em}
@@ -37,7 +37,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-v
 .ev-booking .order-progress.ev-order-progress{background:var(--brand-plum);border-color:var(--brand-plum)}
 .ev-register-heading h2,.ev-register-section-title,.ev-order-summary-total{color:var(--brand-plum)}
 .ev-order-summary:hover,.ev-order-accordion[open]>.ev-order-summary{background:linear-gradient(115deg,#F4E9EB,#FCF9F6)}
-.private-portal{background:var(--brand-ivory);color:var(--brand-charcoal);font-family:Manrope,system-ui,sans-serif}
+.private-portal{background:var(--brand-ivory);color:var(--brand-charcoal);font-family:var(--font-manrope),system-ui,sans-serif}
 .private-brand{color:var(--brand-plum);align-items:center;gap:8px}
 .ev-private-brand{display:flex;align-items:center;gap:10px}
 .private-card{border-color:var(--border)}

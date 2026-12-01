@@ -4,12 +4,23 @@ import {cookies} from 'next/headers';
 
 export const ORDER_COOKIE='evalia_order_access';
 
+// Rendimiento (guía, punto 12): ninguna consulta del servidor espera más de 8 s. Si Supabase no responde,
+// la página muestra «no disponible, reintentar» en lugar de quedarse cargando hasta el límite de Vercel.
+export const DB_TIMEOUT_MS=8000;
+export function timedFetch(input,init={}){
+  const timeout=AbortSignal.timeout(DB_TIMEOUT_MS);
+  return fetch(input,{...init,signal:init.signal?AbortSignal.any([init.signal,timeout]):timeout});
+}
+// Falla temporal (tiempo agotado o red): no significa que el enlace del cliente sea inválido.
+export class ServiceUnavailable extends Error{constructor(){super('EVALIA no responde en este momento.');this.name='ServiceUnavailable';}}
+export const isTransient=error=>Boolean(error)&&(!error.code||/abort|timeout|fetch failed|network/i.test(String(error.message||'')));
+
 export function getServiceDb() {
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key=process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error('No se ha configurado el backend seguro de EVALIA.');
   // IMPORTANTE: esta función solo se importa desde archivos del servidor.
-  return createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+  return createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:timedFetch}});
 }
 export async function orderFromToken(token,db=getServiceDb()){
   const hash=tokenDigest(token);
@@ -29,6 +40,7 @@ export async function customerFromToken(token,db=getServiceDb()){
   const hash=tokenDigest(token);
   if(!hash)return null;
   const {data,error}=await db.rpc('client_evalia_customer_session',{p_token_hash:hash});
+  if(isTransient(error))throw new ServiceUnavailable();
   if(error||!data?.customer)return null;
   return {db,hash,session:data};
 }

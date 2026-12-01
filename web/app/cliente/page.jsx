@@ -1,4 +1,4 @@
-import {customerFromCookie,signCatalogPhotos} from '../../lib/server-private.js';
+import {customerFromCookie,signCatalogPhotos,ServiceUnavailable} from '../../lib/server-private.js';
 import {BrandMark} from '../brand.jsx';
 import ClientOrderForm from './ClientOrderForm.jsx';
 import '../catalogo/storefront.css';
@@ -11,8 +11,14 @@ const date=v=>new Intl.DateTimeFormat('es-BO',{timeZone:'America/La_Paz',day:'2-
 const STATUS={active:'En curso',completed:'Completado'};
 
 export default async function ClientPortal(){
- let access=null;
- try{access=await customerFromCookie();}catch{access=null;}
+ let access=null,unavailable=false;
+ try{access=await customerFromCookie();}catch(e){access=null;unavailable=e instanceof ServiceUnavailable;}
+ if(unavailable)return <main className="ev-store"><div className="ev-store-wrap">
+  <header className="ev-store-head"><div className="ev-store-brand"><BrandMark/><div><b>EVALIA</b><small>CLIENTES</small></div></div></header>
+  <section className="ev-store-intro" role="alert"><h1>EVALIA no responde en este momento</h1>
+   <p>Tu enlace sigue activo. Vuelve a intentarlo en unos segundos.</p></section>
+  <a className="ev-store-cta" href="/cliente">Reintentar</a>
+ </div></main>;
  if(!access)return <main className="ev-store"><div className="ev-store-wrap">
   <header className="ev-store-head"><div className="ev-store-brand"><BrandMark/><div><b>EVALIA</b><small>CLIENTES</small></div></div></header>
   <section className="ev-store-intro"><h1>Tu enlace no está activo</h1>

@@ -29,7 +29,7 @@
 .ev-order-summary-count{font-weight:800;color:#594459}
 .ev-order-summary-delivery{color:#806b7d}
 .ev-order-summary-end{display:flex;align-items:flex-end;flex-direction:column;gap:7px;text-align:right;min-width:0}
-.ev-order-summary-total{font-family:Manrope,'DM Sans',sans-serif;font-weight:900;font-size:17px;
+.ev-order-summary-total{font-family:var(--font-manrope),var(--font-dm-sans),sans-serif;font-weight:900;font-size:17px;
  letter-spacing:-.03em;white-space:nowrap;color:#5b354f}
 .ev-order-summary-end .status{font-size:10px}
 .ev-order-expand{display:grid;place-items:center;width:27px;height:27px;border-radius:50%;

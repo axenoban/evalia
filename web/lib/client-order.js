@@ -40,6 +40,7 @@ export function clientOrderError(code){
   '22023':'Revisa tu pedido: cada modelo necesita al menos una docena o 6 colores distintos.',
   '54000':'Alcanzaste el máximo de pedidos por hoy. Comunícate con EVALIA por WhatsApp.',
   '42501':'Tu enlace ya no es válido. Pide uno nuevo a EVALIA por WhatsApp.',
-  '23505':'Este pedido ya se había enviado con otros datos. Actualiza la página.'
+  '23505':'Este pedido ya se había enviado con otros datos. Actualiza la página.',
+  'timeout':'La conexión tardó demasiado. Vuelve a tocar «Confirmar pedido»: si ya se registró, no se duplicará.'
  }[code]??'No se pudo registrar el pedido. Intenta nuevamente en unos minutos.';
 }

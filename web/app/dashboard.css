@@ -22,7 +22,7 @@
 .ev-metric-icon{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:9px;
  background:#f6e6ee;color:#8f4c6e;font-size:20px;line-height:1}
 .ev-dashboard .metric.primary .ev-metric-icon{background:#ffffff23;color:#fff}
-.ev-dashboard .metric strong{font-family:Manrope,'DM Sans',sans-serif;font-size:clamp(27px,3vw,36px);letter-spacing:-.05em;margin:8px 0 0;color:var(--ev-ink)}
+.ev-dashboard .metric strong{font-family:var(--font-manrope),var(--font-dm-sans),sans-serif;font-size:clamp(27px,3vw,36px);letter-spacing:-.05em;margin:8px 0 0;color:var(--ev-ink)}
 .ev-dashboard .metric.primary strong{color:#fff}
 .ev-dashboard .metric small{font-size:11px;line-height:1.45;color:#786b78}
 .ev-dashboard .metric.primary small{color:#f2dce8}
@@ -33,7 +33,7 @@
 .ev-zone-catalog>.ev-zone-header{background:linear-gradient(115deg,#f7eaf0,#fdf8fb 72%)}
 .ev-zone-heading{min-width:0;display:flex;align-items:center;gap:12px}
 .ev-zone-heading>div{min-width:0}
-.ev-zone-heading h2{margin:0 0 4px;font-family:Manrope,'DM Sans',sans-serif;font-size:18px;font-weight:800;letter-spacing:-.025em;line-height:1.3;color:#422d40}
+.ev-zone-heading h2{margin:0 0 4px;font-family:var(--font-manrope),var(--font-dm-sans),sans-serif;font-size:18px;font-weight:800;letter-spacing:-.025em;line-height:1.3;color:#422d40}
 .ev-zone-heading p{font-size:12px;line-height:1.45;color:#846d7e;margin:0}
 .ev-zone-icon{display:grid;place-items:center;width:39px;height:39px;border-radius:12px;background:#f1dce7;color:#7e3f60;font-size:22px;flex:none;font-weight:700}
 .ev-zone-actions{display:flex;gap:15px;align-items:center;flex-shrink:0}
@@ -60,7 +60,7 @@
 .ev-model-photo-status{position:absolute;top:9px;left:9px;right:9px;width:max-content;max-width:calc(100% - 18px);
  background:#fff4f4;border:1px solid #f4cbcd;color:#9a394e;padding:6px 8px;border-radius:8px;font-weight:800;font-size:11px;box-shadow:0 3px 10px #4227381a}
 .ev-model-details{padding:12px 12px 14px;display:flex;flex-direction:column;flex:1}
-.ev-model-details h3{font-family:Manrope,'DM Sans',sans-serif;font-weight:800;font-size:14px;
+.ev-model-details h3{font-family:var(--font-manrope),var(--font-dm-sans),sans-serif;font-weight:800;font-size:14px;
  line-height:1.35;letter-spacing:-.02em;margin:0 0 11px;min-height:38px;overflow-wrap:anywhere;
  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ev-stock-caption{font-size:10px;font-weight:800;color:#845f75;text-align:center;background:#f6eaf1;
