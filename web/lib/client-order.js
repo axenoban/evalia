@@ -2,6 +2,8 @@
 // con las funciones canónicas (mínimo por modelo, colores ofrecidos, precio esperado y stock).
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const CLIENT_COOKIE_MAX_AGE=180*24*3600;
+// Indicador visible por JavaScript (solo «1», sin datos ni token) de que este teléfono guardó un enlace personal.
+export const CLIENT_MARKER_COOKIE='evalia_cliente';
 
 export function lineProblem(line){
  const dozens=Number(line?.dozens),extras=Array.isArray(line?.extraColorIds)?line.extraColorIds:[];

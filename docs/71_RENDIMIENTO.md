@@ -61,3 +61,11 @@ Hallazgo: el LCP del inicio es el título del formulario, que solo aparece cuand
 3. **División de código (22):** Estadísticas y Usuarios (solo administrador global) se descargan al abrirlos.
 
 Medición local antes/después (mismo equipo y build de producción, mediana de 5): `/` LCP 2,60 s → 0,86 s (−67 %), FCP 1,08 s → 0,86 s, CLS 0 → 0, peso 359 KB → 360 KB. La división de código saca del inicio ≈ 6 KB comprimidos (efecto pequeño: el peso principal es React, supabase-js y el panel). La reducción de llamadas de Pedidos se verifica por prueba (10 pedidos: 20 llamadas → 1); su efecto en tiempo requiere medir con sesión iniciada.
+
+### Resultado del Paquete 4 en producción (`b8065e3`, mediana de 3)
+`/` LCP 2,78 s → 1,00 s (−64 %; cumple la meta de 2,5 s), CLS 0. Migración 32 → 33, respaldo `evalia_respaldo_20261201_v14`, 0 diferencias en conteos.
+
+## Paquete 3 (aprobado 01-12-2026): catálogo en la CDN
+- `/catalogo` deja de ser dinámico: ISR con `revalidate=60`. Decisión del propietario: «Disponible/Agotado» puede tardar hasta 60 s en actualizarse; el pedido del cliente siempre valida stock real al confirmar.
+- Un error al regenerar conserva la última versión buena (no se cachea «no disponible»); solo durante el build se muestra el aviso.
+- El botón «Hacer mi pedido» se resuelve en el navegador: el enlace personal deja un indicador `evalia_cliente=1` (sin datos ni token) y, si existe, se consulta `/api/cliente-estado` (sin caché, solo `active`). Sin indicador no hay consulta.
