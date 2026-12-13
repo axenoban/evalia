@@ -138,8 +138,8 @@ export async function cleanupArchivedPhotos(paths){
   if(!removed)throw new Error('La fotografía aún existe o está vinculada a un modelo activo.');
  }
 }
-export async function setOrderPrepared({orderId,prepared,expectedVersion}){
- return unwrap(await client().rpc('set_evalia_order_prepared',{p_order_id:orderId,p_prepared:prepared,p_expected_version:expectedVersion}),'Actualizar preparación');
+export async function setOrderGroupPrepared({orderId,group,prepared,expectedVersion}){
+ return unwrap(await client().rpc('set_evalia_order_group_prepared',{p_order_id:orderId,p_group:group,p_prepared:prepared,p_expected_version:expectedVersion}),'Actualizar preparación');
 }
 export async function archiveOrder(orderId,reason){
  return unwrap(await client().rpc('archive_evalia_order',{p_order_id:orderId,p_reason:reason}),'Archivar pedido');

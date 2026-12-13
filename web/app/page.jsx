@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   authUser, adminAllowed, signIn, signOut, loadWorkspace, loadWorkspaceLight,
-  createCustomer, createModel, editProduct, saveColor, reactivateProduct, productHistory, updateCustomer, uploadPhoto, adjustStock, archiveModel, cleanupArchivedPhotos, cleanupReplacedPhoto, archiveOrder, setOrderPrepared,
+  createCustomer, createModel, editProduct, saveColor, reactivateProduct, productHistory, updateCustomer, uploadPhoto, adjustStock, archiveModel, cleanupArchivedPhotos, cleanupReplacedPhoto, archiveOrder, setOrderGroupPrepared,
   createOrder, loadOrderById, reviseOrder, updateOrderDelivery, confirmReservation, reportPayment, reviewPayment, quickCheckout, recordDelivery, completeOrder,
   issueOrderLink, revokeOrderLink, getPrivateReceiptUrl, getAdminQrUrl, saveRealQr,
   issueCustomerLink, revokeCustomerLink, customerLinkStatus, customerLinkStatuses, generateMissingThumbnails, loadLinkRequests, resolveLinkRequest,
   loadCustomerInsights, loadCustomerHistory, loadAlerts, loadAlertDismissals, dismissAlert, restoreAlerts
 } from '../lib/api.js';
 import {SEGMENTS,segmentInfo,segmentCounts,daysLabel,alertItems,splitDismissed} from '../lib/customer-insights.js';
-import {normalizeName,normalizeSize,normalizePrice,productSizes,suggestions,matchingModels,stockProjection,equivalentProduct,productPriceOptions,QUICK_DOZENS,paymentAmountOptions} from '../lib/product-data.js';
+import {normalizeName,normalizeSize,normalizePrice,productSizes,matchingModels,splitModelName,composeModelName,baseNameOptions,usedDetails,stockProjection,equivalentProduct,productPriceOptions,QUICK_DOZENS,paymentAmountOptions} from '../lib/product-data.js';
 import { getSupabase } from '../lib/supabase.js';
 import { useRecordList, useServerOrderList, RecordListControls, ListPager } from './record-list-controls.jsx';
 import {inspectAdminMfa,withOwnerReauthentication} from '../lib/mfa-client.js';
@@ -23,14 +23,15 @@ const OwnerStats=dynamic(()=>import('./owner-stats.jsx'),{ssr:false,loading:()=>
 import {BrandMark,UiIcon} from './brand.jsx';
 import {ConfirmationProvider,useConfirmation} from './confirmation-dialog.jsx';
 import { buildOrderWhatsAppMessage } from '../lib/order-whatsapp.js';
-import { formatAvailableDozens, formatModelDozenPrice, prioritizeModels, isRecentModel, countModelsWithStock } from '../lib/dashboard-presentation.js';
+import { formatAvailableDozens, formatModelDozenPrice, prioritizeModels, isRecentModel, recentLabel, hasAvailableStock, countModelsWithStock } from '../lib/dashboard-presentation.js';
 import {validateDelivery,deliveryLabel} from '../lib/delivery.js';
 import {matchingCustomers,normalizedWhatsApp,displayWhatsApp,duplicatePhoneIds} from '../lib/customer-duplicates.js';
 import {printOrder} from '../lib/order-print.js';
 import {canAddModelToOrder,initialModelPortion} from '../lib/order-selection.js';
 import {matchesSearch} from '../lib/search-text.js';
 import {CUSTOMER_FILTER_LIMIT} from '../lib/order-page.js';
-import {emptyBooking,findBookingCustomers,recentBookingCustomers,reviewBooking,repeatBooking,hasBookingDraft} from '../lib/booking-review.js';
+import {preparationGroups,isGroupPrepared,preparedSince} from '../lib/order-preparation.js';
+import {emptyBooking,findBookingCustomers,newClientSeed,recentBookingCustomers,reviewBooking,repeatBooking,hasBookingDraft} from '../lib/booking-review.js';
 import {
   centsFromBs, amountCents, subtotalCents, formatBs, quantityBreakdown, checkedPortions, portionQuantity, portionBreakdown, inventoryTotals
 } from '../lib/domain.js';
@@ -145,8 +146,8 @@ function DeliveryPreferenceFields({method,setMethod,destination,setDestination,b
   </Field>}
  </div>;
 }
-function ClientForm({onCreate,busy,compact=false,customers=[]}){
- const [name,setName]=useState(''),[phone,setPhone]=useState('');
+function ClientForm({onCreate,busy,compact=false,customers=[],initialName='',initialPhone='',autoFocus=false}){
+ const [name,setName]=useState(initialName),[phone,setPhone]=useState(initialPhone);
  const [method,setMethod]=useState(''),[destination,setDestination]=useState(''),[error,setError]=useState('');
  const [duplicateConfirmed,setDuplicateConfirmed]=useState(false);
  const [serverDuplicate,setServerDuplicate]=useState(false);
@@ -169,10 +170,10 @@ function ClientForm({onCreate,busy,compact=false,customers=[]}){
  }
  return <form className={'customer-form '+(compact?'mini-form':'')} onSubmit={submit}>
   <div className="form-inline">
-   <Field title="Nombre del cliente"><input name="clientName" value={name} required maxLength={130}
+   <Field title="Nombre del cliente"><input name="clientName" value={name} required maxLength={130} autoFocus={autoFocus&&!initialName}
     autoComplete="name" placeholder="Nombre completo…" onChange={e=>{changed();setName(e.target.value);}}/></Field>
    <Field title="WhatsApp"><input name="clientPhone" type="tel" value={phone} required maxLength={30}
-    autoComplete="tel" inputMode="tel" placeholder="Número de WhatsApp…" onChange={e=>{changed();setPhone(e.target.value);}}/></Field>
+    autoComplete="tel" inputMode="tel" placeholder="Número de WhatsApp…" autoFocus={autoFocus&&Boolean(initialName)&&!initialPhone} onChange={e=>{changed();setPhone(e.target.value);}}/></Field>
   </div>
   <DeliveryPreferenceFields method={method} busy={busy} setMethod={v=>{changed();setMethod(v);}}
    destination={destination} setDestination={v=>{changed();setDestination(v);}}/>
@@ -183,7 +184,7 @@ function ClientForm({onCreate,busy,compact=false,customers=[]}){
   </button></div>
  </form>;
 }
-function DashboardProductCard({model,stock,recent,onOpen}){
+function DashboardProductCard({model,stock,badge,onOpen}){
  const blocked=Boolean(stock?.blocked);
  const available=Number(stock?.available??0);
  const exhausted=!blocked&&available===0;
@@ -195,7 +196,7 @@ function DashboardProductCard({model,stock,recent,onOpen}){
   </div>
   <div className="ev-model-details">
    <h3 title={model.name}><button type="button" className="ev-card-stretch" onClick={()=>onOpen(model)} aria-label={(blocked||exhausted?'Ver en productos: ':'Nuevo pedido con ')+model.name}>{model.name}</button></h3>
-   {recent&&<span className="ev-recent-model">Nuevo · últimas 48 h</span>}
+   {badge&&<span className={'ev-recent-model'+(badge==='Stock nuevo'?' ev-restocked-model':'')}>{badge}</span>}
    <span className="ev-stock-caption">Stock disponible</span>
    <strong className="ev-stock-count">{blocked?'En revisión':formatAvailableDozens(stock?.available??0)}</strong>
    <span className="ev-model-price">{formatModelDozenPrice(model.price_dozen_bs)}</span>
@@ -269,11 +270,13 @@ function CustomerHistory({customer,insight,onOpenOrder}){
  </div>;
 }
 function Dashboard({data,setTab,onStartOrder,onOpenOrder,canManage=true}){
- const activeModels=prioritizeModels(data.models);
  const now=Date.now();
- const recentModels=activeModels.filter(m=>isRecentModel(m,now));
+ const activeModels=prioritizeModels(data.models,now,data.stock);
+ // El resumen muestra solo modelos con prendas libres; los agotados siguen en Productos.
+ const sellableModels=activeModels.filter(m=>hasAvailableStock(m,data.stock[m.id]));
+ const recentModels=sellableModels.filter(m=>isRecentModel(m,now,data.stock[m.id]));
  const [showOlder,setShowOlder]=useState(true);
- const visibleModels=recentModels.length&&!showOlder?recentModels:activeModels;
+ const visibleModels=recentModels.length&&!showOlder?recentModels:sellableModels;
  const trackRef=useRef(null);
  const [trackEdges,setTrackEdges]=useState({prev:false,next:false});
  const updateTrackEdges=useCallback(()=>{
@@ -317,7 +320,7 @@ function Dashboard({data,setTab,onStartOrder,onOpenOrder,canManage=true}){
     </div>
     <div className="ev-zone-actions">
      {canManage&&<button type="button" className="ev-section-link" onClick={()=>setTab('catalog')}>Administrar productos <span aria-hidden="true">→</span></button>}
-     {recentModels.length>0&&activeModels.length>recentModels.length&&<button type="button" className="ev-section-link" aria-pressed={showOlder} onClick={()=>setShowOlder(v=>!v)}>{showOlder?'Solo recientes':'Ver anteriores (' + (activeModels.length-recentModels.length)+')'}</button>}
+     {recentModels.length>0&&sellableModels.length>recentModels.length&&<button type="button" className="ev-section-link" aria-pressed={showOlder} onClick={()=>setShowOlder(v=>!v)}>{showOlder?'Solo nuevos':'Ver anteriores (' + (sellableModels.length-recentModels.length)+')'}</button>}
      {visibleModels.length>0&&<div className="ev-carousel-buttons" aria-label="Desplazar modelos">
       <button type="button" aria-label="Ver modelos anteriores" disabled={!trackEdges.prev} onClick={()=>shiftModels(-1)}>‹</button>
       <button type="button" aria-label="Ver más modelos" disabled={!trackEdges.next} onClick={()=>shiftModels(1)}>›</button>
@@ -327,8 +330,9 @@ function Dashboard({data,setTab,onStartOrder,onOpenOrder,canManage=true}){
    {visibleModels.length?
     <div ref={trackRef} className="ev-model-track" role="region" tabIndex={0}
        aria-label="Carrusel de modelos y disponibilidad" onScroll={updateTrackEdges}>
-     {visibleModels.map(m=><DashboardProductCard key={m.id} model={m} stock={data.stock[m.id]} recent={isRecentModel(m,now)} onOpen={onStartOrder}/>)}
+     {visibleModels.map(m=><DashboardProductCard key={m.id} model={m} stock={data.stock[m.id]} badge={recentLabel(m,now,data.stock[m.id])} onOpen={onStartOrder}/>)}
     </div>:
+    activeModels.length?<Empty title="Todos los modelos están agotados" detail="Cuando agregues prendas en Productos, el modelo vuelve a aparecer aquí como «Stock nuevo»."/>:
     <Empty title="Aún no hay modelos" detail="Registra un modelo y su inventario desde Productos."/>}
   </section>
 
@@ -546,18 +550,26 @@ function QuickOptions({label,options,value,onSelect,busy,custom,onCustom,customL
 function ModelForm({colors,models=[],model=null,seed=null,onCreate,busy}){
  const {ask}=useConfirmation();
  const original=model??seed;
- const [name,setName]=useState(original?.name??''),[size,setSize]=useState(original?.size_label??''),[customSize,setCustomSize]=useState(false),[price,setPrice]=useState(original?String(original.price_dozen_bs):'');
+ const initialName=splitModelName(original?.name??'');
+ const [base,setBase]=useState(initialName.base),[detail,setDetail]=useState(initialName.detail),[nameTouched,setNameTouched]=useState(false);
+ // Al editar sin tocar el nombre se conserva tal cual (nombres antiguos); al crear o cambiarlo se arma «Modelo base · detalle».
+ const name=model&&!nameTouched?original.name:composeModelName(base,detail);
+ const [size,setSize]=useState(original?.size_label??''),[customSize,setCustomSize]=useState(false),[price,setPrice]=useState(original?String(original.price_dozen_bs):'');
  const [docenas,setDocenas]=useState('0'),[selected,setSelected]=useState(()=>[...(original?.colorIds??[])]);
  const [customPrice,setCustomPrice]=useState(false),[customStock,setCustomStock]=useState(false),[showPaletteCopy,setShowPaletteCopy]=useState(false);
  const [photo,setPhoto]=useState(null),[preview,setPreview]=useState(''),[localError,setLocalError]=useState('');
  const requestId=useRef(null),photoInput=useRef(null);
- const sizes=productSizes(models),{names}=suggestions(models,size);
+ const sizes=productSizes(models),baseOptions=baseNameOptions(models);
+ const typedSize=normalizeName(base+' '+detail)!==normalizeName(name.replace(/·/g,' '))&&(nameTouched||!model);
  const prices=productPriceOptions(models,size,original?.price_dozen_bs);
  const activeColors=colors.filter(c=>c.is_active);
  const customPriceVisible=customPrice||prices.length===0;
  const paletteSources=models.filter(m=>m.id!==model?.id&&m.colorIds?.length);
  const validSelected=selected.filter(id=>activeColors.some(c=>c.id===id));
  const duplicates=matchingModels(models,name,size,model?.id);
+ const takenDetails=duplicates.length?usedDetails(models,splitModelName(name).base,size,model?.id):[];
+ const arrival='llegada '+new Intl.DateTimeFormat('es-BO',{day:'numeric',month:'short',timeZone:'America/La_Paz'}).format(new Date()).replace('.','');
+ function changeName(set,value){setNameTouched(true);change(set,value);}
  const unchanged=equivalentProduct(model,{name,size,price,colorIds:selected,photo});
  function change(set,value){set(value);requestId.current=null;setLocalError('');}
  function choosePhoto(file){
@@ -578,7 +590,7 @@ function ModelForm({colors,models=[],model=null,seed=null,onCreate,busy}){
    if(!validSelected.length||validSelected.length!==selected.length)throw Error('Selecciona al menos un color activo; retira los inactivos.');
    if(!model&&(!docenas.trim()||!Number.isSafeInteger(Number(docenas))||Number(docenas)<0||Number(docenas)>178956970))throw Error('Registra docenas completas publicables.');
    if(!requestId.current){
-    if(duplicates.length&&!await ask({severity:'warning',title:'Posible producto duplicado',message:'Ya existe un modelo activo con el mismo nombre y talla.',facts:[{label:'Modelo',value:n},{label:'Talla',value:t}],confirmLabel:'Continuar registro'}))return;
+    if(duplicates.length&&!await ask({severity:'warning',title:'Posible producto duplicado',message:'Ya existe un modelo activo con el mismo nombre y talla. Para no confundirlos, agrega en «Detalle» qué lo distingue.',facts:[{label:'Modelo',value:n},{label:'Talla',value:t}],confirmLabel:'Continuar registro'}))return;
     requestId.current=uuid();
    }
    const ok=await onCreate({model,name:n,size:t,price:normalized,stockDocenas:Number(docenas),colorIds:validSelected,photo,requestId:requestId.current});
@@ -593,7 +605,12 @@ function ModelForm({colors,models=[],model=null,seed=null,onCreate,busy}){
   </div>
   <div className="ev-register-section-title"><b>02</b> Información comercial</div>
   <div className="form-inline">
-   <Field title="Nombre del modelo"><input name="modelName" required maxLength={120} list="ev-model-names" value={name} disabled={busy} onChange={e=>change(setName,e.target.value)} placeholder="Nombre comercial…"/><datalist id="ev-model-names">{names.map(n=><option key={n} value={n}/>)}</datalist></Field>
+   <div className="ev-model-name-fields">
+    <Field title="Modelo base"><input name="modelName" required maxLength={80} list="ev-model-names" value={base} disabled={busy} onChange={e=>changeName(setBase,e.target.value)} placeholder="Ej. Clásico, Manga, Solera…"/><datalist id="ev-model-names">{baseOptions.map(n=><option key={n} value={n}/>)}</datalist></Field>
+    {baseOptions.length>0&&<div className="ev-base-chips" role="group" aria-label="Modelos base usados">{baseOptions.map(n=><button type="button" key={n} className={'pill '+(normalizeName(base).toLocaleLowerCase('es')===n.toLocaleLowerCase('es')?'active':'')} disabled={busy} onClick={()=>changeName(setBase,n)}>{n}</button>)}</div>}
+    <Field title="Detalle que lo distingue (opcional)"><input name="modelDetail" maxLength={60} value={detail} disabled={busy} onChange={e=>changeName(setDetail,e.target.value)} placeholder="Ej. moño dorado, con brillo, flores…"/></Field>
+    {name&&<p className="ev-name-preview" role="status">Se guardará como <b>{name}</b>{typedSize&&<small> · La talla se elige abajo; no hace falta escribirla en el nombre.</small>}</p>}
+   </div>
    <QuickOptions label="Talla única del modelo" options={sizes.map(v=>({value:v,label:v}))} value={normalizeSize(size)} custom={customSize} busy={busy} onSelect={v=>{setCustomSize(false);change(setSize,v);}} customLabel="Otra talla" onCustom={()=>{setCustomSize(true);change(setSize,'');}}>
     <Field title="Nueva talla"><input name="modelSize" required maxLength={24} value={size} disabled={busy} onChange={e=>change(setSize,e.target.value)} placeholder="Ej. L"/></Field>
    </QuickOptions>
@@ -604,7 +621,8 @@ function ModelForm({colors,models=[],model=null,seed=null,onCreate,busy}){
     <Field title="Otra cantidad de docenas"><input name="modelStock" type="number" step="1" min="0" max="178956970" value={docenas} disabled={busy} onChange={e=>change(setDocenas,e.target.value)} required/></Field>
    </QuickOptions><small className="field-hint">{docenas!==''&&Number.isSafeInteger(Number(docenas))&&Number(docenas)>=0?rup(Number(docenas)*12)+' prendas publicables':'Selecciona una cantidad.'}</small></div>}
   </div>
-  {duplicates.length>0&&<p className="small-note" role="status">Ya existe {duplicates.length} modelo(s) activo(s) con ese nombre y talla.</p>}
+  {duplicates.length>0&&<div className="ev-duplicate-name" role="status"><p><b>Ya existe «{name}» en talla {normalizeSize(size)}.</b> Escribe en «Detalle» qué lo distingue (brillo, diseño, color…){takenDetails.length?'. Detalles ya usados: '+takenDetails.join(', '):''}.</p>
+   <button type="button" className="pill" disabled={busy} onClick={()=>changeName(setDetail,normalizeName((detail?detail+' ':'')+arrival))}>＋ Usar «{arrival}»</button></div>}
   {model&&<p className="small-note">Los pedidos conservan sus datos históricos. Nombre y talla se protegen si existen compromisos pendientes; el precio nuevo solo afecta futuras ventas.</p>}
   <div className="palette-selector"><div className="ev-register-section-title"><b>03</b> Colores disponibles</div>
    <div className="palette-title"><strong>Colores que ofrece este modelo</strong><span>{selected.length} seleccionados</span></div>
@@ -951,7 +969,7 @@ function BookingPanel({data,draft,setDraft,onOrder,onCreateClient,onView,onPrint
  const [customerSearch,setCustomerSearch]=useState(''),[customerListOpen,setCustomerListOpen]=useState(false),[highlightedCustomer,setHighlightedCustomer]=useState(0);
  const customerPickerRef=useRef(null),submitting=useRef(false),photoDialog=useRef(null);
  const [productSearch,setProductSearch]=useState(''),[sizeFilter,setSizeFilter]=useState('all'),[showUnavailable,setShowUnavailable]=useState(false);
- const [expanded,setExpanded]=useState(null),[scrollTarget,setScrollTarget]=useState(null),[localError,setLocalError]=useState(''),[addClient,setAddClient]=useState(false),[photo,setPhoto]=useState(null),[visibleLimit,setVisibleLimit]=useState(12);
+ const [expanded,setExpanded]=useState(null),[scrollTarget,setScrollTarget]=useState(null),[localError,setLocalError]=useState(''),[addClient,setAddClient]=useState(false),[clientSeed,setClientSeed]=useState({name:'',phone:'',key:0}),[photo,setPhoto]=useState(null),[visibleLimit,setVisibleLimit]=useState(12);
  const locked=busy||Boolean(attempt),models=data.models.filter(m=>m.is_active),stock=data.stock;
  const chosenCustomer=data.customers.find(c=>c.id===customerId);
  const review=reviewBooking(models,portions,stock,data.colors);
@@ -963,11 +981,20 @@ function BookingPanel({data,draft,setDraft,onOrder,onCreateClient,onView,onPrint
  const matchedCustomers=findBookingCustomers(data.customers,customerSearch);
  const visibleCustomers=matchedCustomers.slice(0,8);
  const recent=recentBookingCustomers(data.customers,data.orders);
- const availableModels=models.filter(m=>!Object.hasOwn(portions,m.id)&&(sizeFilter==='all'||normalizeSize(m.size_label)===sizeFilter)&&matchesSearch(m.name+' '+m.size_label,productSearch)).map(m=>{
+ // Modelos nuevos o con stock nuevo (3 días) primero; el filtro «Nuevos» evita buscarlos entre los antiguos.
+ const pickerNow=Date.now(),isNew=m=>isRecentModel(m,pickerNow,stock[m.id]);
+ const newModelCount=models.filter(m=>isNew(m)&&hasAvailableStock(m,stock[m.id])).length;
+ const availableModels=prioritizeModels(models,pickerNow,stock).filter(m=>!Object.hasOwn(portions,m.id)&&(sizeFilter==='all'||(sizeFilter==='new'?isNew(m):normalizeSize(m.size_label)===sizeFilter))&&matchesSearch(m.name+' '+m.size_label,productSearch)).map(m=>{
   const activeColors=data.colors.filter(c=>m.colorIds?.includes(c.id)&&c.is_active).length;
   return {model:m,canAdd:canAddModelToOrder(stock[m.id],activeColors),activeColors};
  }).filter(x=>showUnavailable||x.canAdd);
  function change(values){setDraft(current=>current.attempt?current:{...current,...values});setLocalError('');}
+ // Cliente nuevo en un toque: lo escrito en el buscador pasa a la ficha (número → WhatsApp, texto → nombre).
+ function openNewClient(text=''){
+  if(locked)return;
+  setClientSeed(seed=>({...newClientSeed(text),key:seed.key+1}));
+  setAddClient(true);setCustomerListOpen(false);setCustomerSearch('');
+ }
  function selectCustomer(customer){
   if(locked)return;
   change({customerId:customer.id,method:customer.delivery_preference==='unclassified'?'':customer.delivery_preference??'',destination:customer.shipping_destination??''});
@@ -1012,22 +1039,28 @@ function BookingPanel({data,draft,setDraft,onOrder,onCreateClient,onView,onPrint
     <section className="form-section order-step-card">
      <OrderStepHeader number={1} title="Cliente" state={clientReady?'done':'current'}/>
      {chosenCustomer?<div className="selected-client ev-selected-client"><span className="avatar small">{initials(chosenCustomer.name)}</span><div><b>{chosenCustomer.name}</b><small>{chosenCustomer.whatsapp} · {deliveryLabel(chosenCustomer.delivery_preference)}</small></div><button type="button" className="button button-outline" disabled={locked} onClick={()=>{change({customerId:'',method:'',destination:''});setCustomerListOpen(true);}}>Cambiar</button></div>:<>
+     {addClient?<div className="inline-client ev-new-client-panel">
+      <div className="ev-new-client-head"><h3>Cliente nuevo</h3><button type="button" className="ev-section-link" disabled={locked} onClick={()=>setAddClient(false)}>← Buscar cliente registrado</button></div>
+      <ClientForm key={clientSeed.key} compact autoFocus busy={locked} customers={data.customers} initialName={clientSeed.name} initialPhone={clientSeed.phone} onCreate={async payload=>{const result=await onCreateClient(payload,true);if(result?.state==='created'){selectCustomer({id:result.id,delivery_preference:payload.method,shipping_destination:payload.destination});setAddClient(false);return true;}return result;}}/>
+     </div>:<>
+     <button type="button" className="button ev-new-client ev-new-client-main" disabled={locked} onClick={()=>openNewClient()}><span aria-hidden="true">＋</span> Cliente nuevo</button>
+     <p className="ev-client-or" aria-hidden="true"><span>o elige uno registrado</span></p>
      <div className="ev-client-picker-row"><div className="ev-client-field" ref={customerPickerRef}><label htmlFor="ev-client-search" className="field-label">Buscar cliente</label>
       <div className="search ev-client-search"><span aria-hidden="true">⌕</span><input id="ev-client-search" type="search" role="combobox" aria-label="Buscar y seleccionar cliente por nombre o WhatsApp" aria-autocomplete="list" aria-expanded={customerListOpen} aria-controls="ev-client-results" aria-activedescendant={customerListOpen&&visibleCustomers[highlightedCustomer]?'ev-client-option-'+visibleCustomers[highlightedCustomer].id:undefined} autoComplete="off" placeholder="Nombre o WhatsApp…" disabled={locked} value={customerSearch}
        onFocus={()=>setCustomerListOpen(true)} onChange={e=>{setCustomerSearch(e.target.value);setCustomerListOpen(true);setHighlightedCustomer(0);}}
        onKeyDown={e=>{if(e.key==='ArrowDown'){e.preventDefault();setCustomerListOpen(true);setHighlightedCustomer(i=>Math.max(0,Math.min(visibleCustomers.length-1,i+1)));}else if(e.key==='ArrowUp'){e.preventDefault();setHighlightedCustomer(i=>Math.max(0,i-1));}else if(e.key==='Enter'&&customerListOpen&&visibleCustomers.length){e.preventDefault();selectCustomer(visibleCustomers[Math.min(highlightedCustomer,visibleCustomers.length-1)]);}else if(e.key==='Escape')setCustomerListOpen(false);}}/></div>
-      <div id="ev-client-results" role="listbox" aria-label="Resultados de clientes" className="ev-client-results" hidden={!customerListOpen}>{visibleCustomers.length?visibleCustomers.map((c,index)=><button type="button" key={c.id} id={'ev-client-option-'+c.id} role="option" aria-selected={customerId===c.id} className={'ev-client-option '+(index===highlightedCustomer?'highlighted':'')} disabled={locked} onMouseDown={e=>e.preventDefault()} onClick={()=>selectCustomer(c)}><span className="avatar">{initials(c.name)}</span><span className="ev-client-meta"><strong>{c.name}</strong><small>{c.whatsapp}</small></span><span className="ev-client-type">{c.delivery_preference==='shipping'?'Envío':c.delivery_preference==='pickup'?'Retiro':'Sin clasificar'}</span></button>):<p className="ev-client-empty">Sin coincidencias.</p>}{matchedCustomers.length>visibleCustomers.length&&<p className="ev-client-more">Mostrando 8 de {matchedCustomers.length}. Escribe para filtrar.</p>}</div></div>
-      <button type="button" className="button button-outline ev-new-client" aria-expanded={addClient} disabled={locked} onClick={()=>setAddClient(x=>!x)}>{addClient?'Cerrar ficha':'＋ Nuevo cliente'}</button></div>
+      <div id="ev-client-results" role="listbox" aria-label="Resultados de clientes" className="ev-client-results" hidden={!customerListOpen}>{customerSearch.trim()&&<button type="button" className="ev-client-register" disabled={locked} onMouseDown={e=>e.preventDefault()} onClick={()=>openNewClient(customerSearch)}><span aria-hidden="true">＋</span> Registrar «{customerSearch.trim().slice(0,40)}» como cliente nuevo</button>}{visibleCustomers.length?visibleCustomers.map((c,index)=><button type="button" key={c.id} id={'ev-client-option-'+c.id} role="option" aria-selected={customerId===c.id} className={'ev-client-option '+(index===highlightedCustomer?'highlighted':'')} disabled={locked} onMouseDown={e=>e.preventDefault()} onClick={()=>selectCustomer(c)}><span className="avatar">{initials(c.name)}</span><span className="ev-client-meta"><strong>{c.name}</strong><small>{c.whatsapp}</small></span><span className="ev-client-type">{c.delivery_preference==='shipping'?'Envío':c.delivery_preference==='pickup'?'Retiro':'Sin clasificar'}</span></button>):<p className="ev-client-empty">Sin coincidencias.</p>}{matchedCustomers.length>visibleCustomers.length&&<p className="ev-client-more">Mostrando 8 de {matchedCustomers.length}. Escribe para filtrar.</p>}</div></div>
+      </div>
      {!customerSearch&&recent.length>0&&<div className="ev-recent-buyers"><h3>Clientes recientes</h3>{recent.map(c=><button key={c.id} type="button" disabled={locked} className="ev-client-option" onClick={()=>selectCustomer(c)}><span className="avatar">{initials(c.name)}</span><span className="ev-client-meta"><strong>{c.name}</strong><small>{c.whatsapp} · {deliveryLabel(c.delivery_preference)}</small></span></button>)}</div>}
-     {addClient&&<div className="inline-client"><ClientForm compact busy={locked} customers={data.customers} onCreate={async payload=>{const result=await onCreateClient(payload,true);if(result?.state==='created'){selectCustomer({id:result.id,delivery_preference:payload.method,shipping_destination:payload.destination});setAddClient(false);return true;}return result;}}/></div>}
+     </>}
      </>}
     </section>
     <section className="form-section order-step-card">
      <OrderStepHeader number={2} title="Productos" state={productsReady?'done':'current'}/>
-     <div className="ev-booking-sizes" role="group" aria-label="Filtrar talla">{['all',...productSizes(models)].map(v=><button type="button" key={v} className={'pill '+(sizeFilter===v?'active':'')} aria-pressed={sizeFilter===v} disabled={locked} onClick={()=>{setSizeFilter(v);setVisibleLimit(12);}}>{v==='all'?'Todas':v}</button>)}</div>
+     <div className="ev-booking-sizes" role="group" aria-label="Filtrar modelos por novedad o talla">{[...(newModelCount?['new']:[]),'all',...productSizes(models)].map(v=><button type="button" key={v} className={'pill '+(v==='new'?'ev-pill-new ':'')+(sizeFilter===v?'active':'')} aria-pressed={sizeFilter===v} disabled={locked} onClick={()=>{setSizeFilter(v);setVisibleLimit(12);}}>{v==='all'?'Todas':v==='new'?'★ Nuevos ('+newModelCount+')':v}</button>)}</div>
      <label className="search model-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="Buscar modelos para añadir" placeholder="Buscar modelo…" disabled={locked} value={productSearch} onChange={e=>{setProductSearch(e.target.value);setVisibleLimit(12);}}/></label>
      <div className="ev-booking-picker-toolbar"><button type="button" className="button button-outline" aria-pressed={showUnavailable} disabled={locked} onClick={()=>{setShowUnavailable(v=>!v);setVisibleLimit(12);}}>{showUnavailable?'Solo disponibles':'Mostrar no disponibles'}</button><span className="muted">{availableModels.length} modelos</span></div>
-     {availableModels.length?<div className="product-picker ev-booking-picker" aria-label="Productos disponibles para el pedido">{availableModels.slice(0,visibleLimit).map(({model:m,canAdd,activeColors})=><article key={m.id} className="ev-picker-card"><button type="button" className="ev-picker-photo" disabled={!m.imageUrl} onClick={()=>setPhoto(m)} aria-label={'Ampliar foto de '+m.name}><ProductImage model={m}/></button><div className="ev-picker-info"><b>{m.name}</b><small>Talla {m.size_label} · {formatBs(centsFromBs(m.price_dozen_bs))}/doc.</small><small className={canAdd?'positive-text':'error-text'}>{canAdd?formatAvailableDozens(Number(stock[m.id]?.available))+' libres':stock[m.id]?.blocked?'Bloqueado':'Sin mínimo disponible'}</small></div><button type="button" className="button button-primary" disabled={locked||!canAdd||chosen.length>=100} aria-label={'Agregar '+m.name+' al pedido'} onClick={()=>addModel(m,activeColors)}>＋ Agregar</button></article>)}</div>:<p className="muted">No hay modelos disponibles con estos filtros.</p>}
+     {availableModels.length?<div className="product-picker ev-booking-picker" aria-label="Productos disponibles para el pedido">{availableModels.slice(0,visibleLimit).map(({model:m,canAdd,activeColors})=><article key={m.id} className="ev-picker-card"><button type="button" className="ev-picker-photo" disabled={!m.imageUrl} onClick={()=>setPhoto(m)} aria-label={'Ampliar foto de '+m.name}><ProductImage model={m}/></button><div className="ev-picker-info"><b>{m.name}</b>{isNew(m)&&<span className="ev-recent-model">{recentLabel(m,pickerNow,stock[m.id])}</span>}<small>Talla {m.size_label} · {formatBs(centsFromBs(m.price_dozen_bs))}/doc.</small><small className={canAdd?'positive-text':'error-text'}>{canAdd?formatAvailableDozens(Number(stock[m.id]?.available))+' libres':stock[m.id]?.blocked?'Bloqueado':'Sin mínimo disponible'}</small></div><button type="button" className="button button-primary" disabled={locked||!canAdd||chosen.length>=100} aria-label={'Agregar '+m.name+' al pedido'} onClick={()=>addModel(m,activeColors)}>＋ Agregar</button></article>)}</div>:<p className="muted">No hay modelos disponibles con estos filtros.</p>}
      {availableModels.length>visibleLimit&&<button type="button" className="button button-outline full" disabled={locked} onClick={()=>setVisibleLimit(n=>n+12)}>Mostrar más modelos</button>}
      <div className="cart-subhead"><h3>Carrito ({chosen.length})</h3>{chosen.length>0&&<button type="button" className="button button-outline" disabled={locked} onClick={clearCart}>Vaciar</button>}</div>
      {chosen.length?<div className="cart-models">{chosen.map(row=>row.model?<div key={row.id} id={'order-model-'+row.id} className="order-model-anchor"><PortionEditor model={row.model} colors={data.colors} stock={stock[row.id]||{}} selection={row.selection} busy={locked} collapsed={expanded!==row.id&&row.valid} onToggle={row.valid?()=>setExpanded(v=>v===row.id?null:row.id):undefined} onChange={v=>editPortion(row.id,v)} onRemove={()=>removeModel(row.id)}/>{!row.valid&&<p role="alert" className="form-error">{row.error}</p>}</div>:<Notice key={row.id} type="error">{row.selection.previousName||'Modelo no disponible'}: inhabilitado o inexistente. <button type="button" className="button button-outline" disabled={locked} onClick={()=>removeModel(row.id)}>Retirar</button></Notice>)}</div>:<p className="muted">Selecciona un modelo.</p>}
@@ -1542,6 +1575,7 @@ function Orders({data:workspace,focusOrder,onClearFocus,onRepeat,onReport,onDeli
      !Number.isSafeInteger(o.revision)?'Falta habilitar la edición en Supabase':null;
     const canArchive=!o.archived_at&&((o.status==='completed'&&!relatedPayments.some(p=>p.status==='pending'||p.status==='observed'))||(o.status==='active'&&!relatedPayments.length&&!data.deliveries.some(d=>d.order_id===o.id)&&Number(delivery.delivered)===0));
     const sizes=[...new Set(o.lines.map(l=>l.size_label_snapshot??data.models.find(m=>m.id===l.model_id)?.size_label).filter(Boolean))];
+    const prepGroups=preparationGroups(o);
     return <details className="record order-record ev-order-accordion" key={o.id} name="evalia-orders" open={focusOrder===o.id?true:undefined} data-order-status={o.status}>
      <summary className="ev-order-summary">
       <span className="ev-order-summary-primary">
@@ -1559,7 +1593,12 @@ function Orders({data:workspace,focusOrder,onClearFocus,onRepeat,onReport,onDeli
       </span>
       <span className="ev-order-summary-end">
        <strong className="ev-order-summary-total">{formatBs(total)}</strong>
-       {canManage&&o.status==='active'&&!o.archived_at?<button type="button" className="ev-preparation-toggle" data-prepared={Boolean(o.prepared_at)} disabled={pageBusy} aria-label={(o.prepared_at?'Volver a en preparación: ':'Marcar preparado: ')+(customer?.name||'Cliente')} onClick={e=>{e.preventDefault();e.stopPropagation();onPreparation(o);}}><strong>{o.prepared_at?'✓ Preparado':'En preparación'}</strong><small>{o.prepared_at?'Deshacer':'Marcar preparado'}</small></button>:<Status value={o.status}/>}
+       {o.status==='active'&&!o.archived_at&&prepGroups.length?<span className="ev-preparation-groups" data-prepared={Boolean(o.prepared_at)} role="group" aria-label={'Preparación por talla: '+(customer?.name||'Cliente')}>
+        {prepGroups.map(({group,label})=>{const done=isGroupPrepared(o,group),since=preparedSince(o,group);return <button type="button" key={group} className="ev-preparation-toggle" data-prepared={done} disabled={pageBusy}
+         title={done&&since?'Preparado '+displayDate(since):undefined}
+         aria-label={(done?'Volver a en preparación talla ':'Marcar preparada talla ')+label+': '+(customer?.name||'Cliente')} onClick={e=>{e.preventDefault();e.stopPropagation();onPreparation(o,group,label);}}>
+         <strong>{done?'✓ '+label+' lista':label+' por preparar'}</strong><small>{done?'Deshacer':'Marcar preparado'}</small></button>;})}
+       </span>:<Status value={o.status}/>}
        {o.archived_at&&<span className="ev-order-archive-label">Archivado</span>}
       </span>
       <span className="ev-order-expand" aria-hidden="true">⌄</span>
@@ -1959,7 +1998,12 @@ function EvaliaWorkspace(){
   if(ok&&cleanupPending&&authorizedUser.current===actor)setMessage('Producto inhabilitado; fotografía pendiente de limpieza. Actualiza y utiliza la opción de limpieza.');
   return ok;
  }
- const changePreparation=o=>mutation(()=>setOrderPrepared({orderId:o.id,prepared:!o.prepared_at,expectedVersion:o.preparation_version}),o.prepared_at?'Pedido nuevamente en preparación.':'Pedido marcado como preparado.');
+ // Cada talla se marca por separado (M y XL/2XL los preparan personas distintas); SQL marca el pedido completo.
+ const changePreparation=(o,group,label)=>{
+  const done=isGroupPrepared(o,group),others=preparationGroups(o).filter(g=>g.group!==group&&!isGroupPrepared(o,g.group));
+  return mutation(()=>setOrderGroupPrepared({orderId:o.id,group,prepared:!done,expectedVersion:o.preparation_version}),
+   done?'Talla '+label+' nuevamente en preparación.':others.length?'Talla '+label+' preparada. Falta: '+others.map(g=>g.label).join(', ')+'.':'Talla '+label+' preparada. Pedido completo y listo.');
+ };
  const archiveSelectedOrder=(orderId,reason)=>mutation(()=>archiveOrder(orderId,reason),'Pedido archivado; historial conservado.');
  const cleanArchivedPhotos=(paths)=>mutation(()=>cleanupArchivedPhotos(paths),'Fotografías archivadas eliminadas.');
  const optimizePhotos=(models)=>mutation(async()=>{const r=await generateMissingThumbnails(models);if(!r.done&&r.failed)throw Error('No se pudieron optimizar las fotos. Intenta nuevamente.');return r;},'Fotos optimizadas para clientes.');

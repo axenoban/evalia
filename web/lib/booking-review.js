@@ -6,6 +6,12 @@ export function findBookingCustomers(customers,query){
  const key=normalize(query),phone=/^[+\d\s().-]+$/.test(key)?normalizedWhatsApp(key):'';
  return customers.filter(c=>!key||normalize(c.name).includes(key)||normalize(c.whatsapp).includes(key)||(phone&&normalizedWhatsApp(c.whatsapp).includes(phone)));
 }
+// Ficha nueva desde el buscador: si se escribió un número va a WhatsApp; si no, al nombre.
+export function newClientSeed(text){
+ const value=String(text??'').trim().replace(/\s+/g,' ').slice(0,130);
+ if(!value)return {name:'',phone:''};
+ return /^[+\d\s().-]+$/.test(value)&&value.replace(/\D/g,'').length>=6?{name:'',phone:value.slice(0,30)}:{name:value,phone:''};
+}
 export function recentBookingCustomers(customers,orders,limit=5){
  const byId=new Map(customers.map(c=>[c.id,c])),ids=new Set(),result=[];
  for(const o of [...orders].filter(o=>!o.archived_at&&o.status!=='voided').sort((a,b)=>String(b.confirmed_at).localeCompare(String(a.confirmed_at))||String(a.id).localeCompare(String(b.id)))){

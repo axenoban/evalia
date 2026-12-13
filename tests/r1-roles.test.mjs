@@ -39,7 +39,9 @@ test('servidor: is_evalia_admin excluye al vendedor y solo 9 operaciones aceptan
 test('interfaz por rol: menú del vendedor y acciones administrativas ocultas',()=>{
  assert.match(page,/seller&&!SELLER_TABS\.includes\(tab\)\?<Notice type="error">/);
  const orders=section('Orders');
- for(const guard of ["canManage&&o.status==='active'&&!o.archived_at?<button","{canManage&&<div className=\"ev-order-next\"","{canManage&&<details className=\"ev-order-print-details\"","{canManage&&!o.archived_at&&<div className=\"ev-order-archive-action\"","canManage&&o.status==='active'&&<div className=\"ev-order-edit-access\""])
+ // 13-12-2026: el vendedor también marca la preparación de su talla (decisión del propietario).
+ assert.ok(orders.includes("{o.status==='active'&&!o.archived_at&&prepGroups.length?<span className=\"ev-preparation-groups\""),'preparación por talla para todo el personal');
+ for(const guard of ["{canManage&&<div className=\"ev-order-next\"","{canManage&&<details className=\"ev-order-print-details\"","{canManage&&!o.archived_at&&<div className=\"ev-order-archive-action\"","canManage&&o.status==='active'&&<div className=\"ev-order-edit-access\""])
   assert.ok(orders.includes(guard),'falta guarda: '+guard);
  assert.ok(orders.includes('<PaymentForm targetId={o.id}'),'el vendedor puede informar pagos');
  assert.match(section('ClientPanel'),/\{canEdit&&<div className="ev-client-actions"><button/);

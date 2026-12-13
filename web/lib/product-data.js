@@ -1,4 +1,5 @@
 import {thumbPathFor} from './photo-optimize.js';
+import {searchKey} from './search-text.js';
 export async function loadStockBatches(db,models){
  const entries=[];
  for(let offset=0;offset<models.length;offset+=100){
@@ -33,8 +34,57 @@ export function suggestions(models,size){
  const prices=[...new Set(same.map(m=>normalizePrice(m.price_dozen_bs)))].filter(Boolean).slice(0,5);
  return {names,prices};
 }
+// Duplicado: mismo nombre (sin distinguir tildes ni mayúsculas: «Clasico» = «Clásico») y misma talla.
 export function matchingModels(models,name,size,exclude){
- return models.filter(m=>m.is_active&&m.id!==exclude&&normalizeName(m.name).toLocaleLowerCase()===normalizeName(name).toLocaleLowerCase()&&normalizeSize(m.size_label)===normalizeSize(size));
+ const key=searchKey(name);
+ return models.filter(m=>m.is_active&&m.id!==exclude&&searchKey(m.name)===key&&normalizeSize(m.size_label)===normalizeSize(size));
+}
+// Nombres «Modelo base · detalle» (decisión del propietario, 13-12-2026): variantes de un clásico con otro brillo,
+// diseño, color o precio se distinguen por el detalle, no por «2». La talla es un campo aparte: no va en el nombre.
+export const NAME_SEPARATOR=' · ';
+const SIZE_SUFFIX=/(?:\s+|^)(?:talla\s+)?(?:xs|s|m|l|xl|2xl|xxl|3xl)\.?$/i;
+export function stripSizeSuffix(value){
+ const text=normalizeName(value);
+ const stripped=text.replace(SIZE_SUFFIX,'').trim();
+ return stripped||text;
+}
+export function splitModelName(name){
+ const text=normalizeName(name),at=text.indexOf('·');
+ if(at<0)return {base:text,detail:''};
+ return {base:normalizeName(text.slice(0,at)),detail:normalizeName(text.slice(at+1))};
+}
+export function composeModelName(base,detail){
+ const b=stripSizeSuffix(String(base??'').replace(/·/g,' '));
+ const rawDetail=normalizeName(String(detail??'').replace(/·/g,' '));
+ // Un detalle que solo es la talla («M», «2XL») no distingue nada: se omite.
+ const d=rawDetail.replace(SIZE_SUFFIX,'').trim();
+ if(!b)return '';
+ return d?b+NAME_SEPARATOR+d:b;
+}
+// Modelos base más usados para elegir con un toque: la parte antes de «·» o, en nombres antiguos, la primera palabra.
+export function baseNameOptions(models,limit=8){
+ const counts=new Map();
+ for(const m of models){
+  if(!m.is_active)continue;
+  const {base,detail}=splitModelName(m.name);
+  const candidate=detail?base:stripSizeSuffix(base).split(' ')[0];
+  const key=searchKey(candidate);
+  if(!key||key.length<3)continue;
+  const entry=counts.get(key)??{label:candidate,count:0,accented:false};
+  entry.count++;
+  // Preferir la forma con tildes y mayúscula inicial («Clásico» sobre «clasico»).
+  const accented=candidate!==candidate.normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  if(accented&&!entry.accented){entry.label=candidate;entry.accented=true;}
+  counts.set(key,entry);
+ }
+ return [...counts.values()].sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label,'es'))
+  .slice(0,limit).map(e=>e.label.charAt(0).toLocaleUpperCase('es')+e.label.slice(1));
+}
+// Detalles ya usados con ese modelo base y talla: ayudan a elegir uno distinto.
+export function usedDetails(models,base,size,exclude){
+ const key=searchKey(base);
+ return [...new Set(models.filter(m=>m.is_active&&m.id!==exclude&&normalizeSize(m.size_label)===normalizeSize(size))
+  .map(m=>splitModelName(m.name)).filter(n=>searchKey(n.base)===key).map(n=>n.detail||'(sin detalle)'))];
 }
 export function stockProjection(stock,operation,value,unit){
  const units=Number(value)*(unit==='dozens'?12:1),committed=Number(stock.reserved)+Number(stock.pending_delivery);

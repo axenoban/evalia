@@ -37,7 +37,7 @@
 }
 .ev-order-summary-end{align-items:stretch}
 .ev-order-summary-end>.ev-order-summary-total{text-align:right}
-.ev-order-summary-end>.ev-preparation-toggle,.ev-order-summary-end>.status{width:100%;max-width:none;justify-content:center;text-align:center}
+.ev-order-summary-end>.ev-preparation-groups,.ev-order-summary-end>.status{width:100%;max-width:none;justify-content:center;text-align:center}
 @media(max-width:780px){.ev-order-summary{grid-template-columns:minmax(0,1fr) 112px 25px}}
 @media(max-width:410px){.ev-order-summary{grid-template-columns:minmax(0,1fr) 104px 22px}}
 .ev-client-origin{display:inline-flex;width:fit-content;margin-top:5px;padding:2px 8px;border-radius:999px;
@@ -154,3 +154,25 @@ html.ev-has-session .ev-boot-login{display:none}
 .ev-alert-done{border-left-color:#c9c2c6;background:#f7f5f6;opacity:.85}
 .ev-alert-hidden-toggle{margin-top:10px;padding:4px 0;min-height:32px;border:0;background:none;color:var(--plum);font-size:12px;font-weight:800;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:520px){.ev-alert{flex-direction:column}.ev-alert-actions{flex-direction:row;align-self:stretch;justify-content:space-between}}
+/* 13-12-2026 · Cliente nuevo visible primero (sobre todo en móvil). */
+.ev-booking .ev-new-client.ev-new-client-main{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:auto;min-height:50px;font-size:14px;font-weight:800;color:var(--plum);background:#fbf3f8;border:1.5px dashed #b98aa8;border-radius:12px}
+.ev-booking .ev-new-client.ev-new-client-main:hover:not(:disabled){background:#f6e8f1}
+.ev-client-or{display:flex;align-items:center;gap:10px;margin:12px 0 4px;color:var(--muted);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.ev-client-or::before,.ev-client-or::after{content:"";flex:1;height:1px;background:var(--border,#eadde6)}
+.ev-client-register{display:flex;align-items:center;gap:8px;width:100%;min-height:46px;padding:10px 12px;border:0;border-bottom:1px solid #eadde6;background:#fbf3f8;color:var(--plum);font:inherit;font-size:13px;font-weight:800;text-align:left;cursor:pointer}
+.ev-client-register:hover:not(:disabled),.ev-client-register:focus-visible{background:#f3e3ee}
+.ev-new-client-panel{margin-top:0}
+.ev-new-client-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.ev-new-client-head h3{margin:0;font-size:14px;color:var(--plum)}
+/* «Nuevo» y «Stock nuevo» en resumen y selector de pedidos. */
+.ev-recent-model.ev-restocked-model{color:#1f5d43;background:#e2f4ea}
+.ev-picker-info .ev-recent-model{align-self:flex-start;margin:2px 0}
+.ev-booking-sizes .pill.ev-pill-new{border-color:#b98aa8;color:var(--plum);font-weight:800}
+.ev-booking-sizes .pill.ev-pill-new.active{background:var(--plum);color:#fff}
+/* Nombre del modelo: base + detalle. */
+.ev-model-name-fields{display:grid;gap:8px;grid-column:1/-1}
+.ev-base-chips{display:flex;flex-wrap:wrap;gap:6px}
+.ev-name-preview{margin:0;font-size:12px;color:var(--ink-soft)}
+.ev-name-preview b{color:var(--ink)}
+.ev-duplicate-name{display:grid;gap:8px;justify-items:start;margin:10px 0;padding:10px 12px;border:1px solid #e8cf96;background:#fff8e6;border-radius:10px;font-size:12px;color:#5c4512}
+.ev-duplicate-name p{margin:0;line-height:1.5}

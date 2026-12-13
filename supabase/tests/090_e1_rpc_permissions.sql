@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
-select plan(222);
+select plan(226);
 -- Inventario cerrado: toda ampliación exige revisión explícita.
 create temporary table e1_expected(sig text primary key, authenticated boolean, service boolean);
 insert into e1_expected values
@@ -41,6 +41,8 @@ insert into e1_expected values
  ('public.revoke_evalia_order_link(uuid)',true,false),
  ('public.set_evalia_operator_active(uuid,boolean)',true,false),
  ('public.set_evalia_order_prepared(uuid,boolean,bigint)',true,false),
+ -- Preparación por talla (13-12-2026): el cuerpo exige is_evalia_staff().
+ ('public.set_evalia_order_group_prepared(uuid,text,boolean,bigint)',true,false),
  ('public.update_evalia_customer_delivery(uuid,text,text,text,text,timestamp with time zone,uuid)',true,false),
  ('public.update_evalia_customer(uuid,text,text,timestamp with time zone,uuid)',true,false),
  ('public.update_evalia_model(uuid,numeric,text,timestamp with time zone,uuid)',true,false),
@@ -66,7 +68,7 @@ insert into e1_expected values
  ('public.client_evalia_customer_payment(text,uuid,numeric,text,uuid)',false,true),
  ('public.request_evalia_customer_link(text)',false,true),
  ('public.create_evalia_client_order(text,jsonb,uuid,text,text)',false,true);
-select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef),58,'Inventario de SECURITY DEFINER');
+select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef),59,'Inventario de SECURITY DEFINER');
 select is((select count(*)::integer from e1_expected e where to_regprocedure(e.sig) is null),0,'Todas las firmas existen');
 select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef and not coalesce(p.proconfig @> array['search_path=""'],false)),0,'Todas tienen search_path vacío');
 select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace cross join lateral aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a where n.nspname='public' and p.prosecdef and a.grantee=0 and a.privilege_type='EXECUTE'),0,'Ninguna concede EXECUTE a PUBLIC');
@@ -106,6 +108,7 @@ select throws_ok('select public.revise_evalia_order(null::uuid,null::jsonb,null:
 select throws_ok('select public.revoke_evalia_order_link(null::uuid)','42501',null,'Sin perfil: revoke_evalia_order_link denegada');
 select throws_ok('select public.set_evalia_operator_active(null::uuid,null::boolean)','42501',null,'Sin perfil: set_evalia_operator_active denegada');
 select throws_ok('select public.set_evalia_order_prepared(null::uuid,null::boolean,null::bigint)','42501',null,'Sin perfil: set_evalia_order_prepared denegada');
+select throws_ok('select public.set_evalia_order_group_prepared(null::uuid,null::text,null::boolean,null::bigint)','42501',null,'Sin perfil: set_evalia_order_group_prepared denegada');
 select throws_ok('select public.update_evalia_customer_delivery(null::uuid,null::text,null::text,null::text,null::text,null::timestamp with time zone,null::uuid)','42501',null,'Sin perfil: update_evalia_customer_delivery denegada');
 select throws_ok('select public.update_evalia_customer(null::uuid,null::text,null::text,null::timestamp with time zone,null::uuid)','42501',null,'Sin perfil: update_evalia_customer denegada');
 select throws_ok('select public.update_evalia_model(null::uuid,null::numeric,null::text,null::timestamp with time zone,null::uuid)','42501',null,'Sin perfil: update_evalia_model denegada');

@@ -48,8 +48,9 @@ export function alertItems(alerts,{canManage=true}={}){
   fingerprint:low.map(m=>m.model_id).sort().join(',')});
  const out=Array.isArray(alerts.out_of_stock_models)?alerts.out_of_stock_models:[];
  if(Number(alerts.out_of_stock)>0)items.push({key:'out',tone:'info',tab:canManage?'catalog':'home',
-  title:alerts.out_of_stock+' modelo(s) agotado(s)',
-  detail:out.length?out.slice(0,5).map(m=>m.name+(m.size?' '+m.size:'')).join(' · ')+(out.length>5?' …':'')+'. Márcalo como atendido si la reposición tardará.':'Sin prendas disponibles para nuevos pedidos.',
+  // Desde el 13-12-2026 SQL solo informa los modelos que se agotaron en las últimas 24 horas.
+  title:alerts.out_of_stock+' modelo(s) se agotaron hoy',
+  detail:out.length?out.slice(0,5).map(m=>m.name+(m.size?' '+m.size:'')).join(' · ')+(out.length>5?' …':'')+'. Se agotaron en las últimas 24 h; después dejan de avisarse.':'Se agotaron en las últimas 24 h.',
   fingerprint:out.length?out.map(m=>m.model_id).sort().join(','):'n'+alerts.out_of_stock});
  if(Number(alerts.customers_at_risk)>0)items.push({key:'risk',tone:'info',tab:'customers',
   title:alerts.customers_at_risk+' cliente(s) en riesgo',detail:'Su último pedido fue hace 46 a 90 días: buen momento para escribirles.',fingerprint:'n'+alerts.customers_at_risk});

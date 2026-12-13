@@ -224,9 +224,9 @@
 .ev-order-accordion[data-order-status="active"]>.ev-order-summary,
 .ev-order-accordion[data-order-status="active"][open]>.ev-order-summary{background:linear-gradient(118deg,#FFFCF3,#FFF4D8);border-bottom-color:#E8D5A3}
 .ev-order-accordion[data-order-status="active"] .ev-order-avatar{background:#F7E8BD;color:#725017}
-.ev-order-accordion[data-order-status="active"]:has(>.ev-order-summary .ev-preparation-toggle[data-prepared="true"]){border-color:#B6D1E5}
-.ev-order-accordion[data-order-status="active"]:has(>.ev-order-summary .ev-preparation-toggle[data-prepared="true"])>.ev-order-summary{background:linear-gradient(118deg,#F7FBFF,#E6F1FC);border-bottom-color:#B6D1E5}
-.ev-order-accordion[data-order-status="active"]:has(>.ev-order-summary .ev-preparation-toggle[data-prepared="true"]) .ev-order-avatar{background:#DDEBF8;color:#285981}
+.ev-order-accordion[data-order-status="active"]:has(>.ev-order-summary .ev-preparation-groups[data-prepared="true"]){border-color:#B6D1E5}
+.ev-order-accordion[data-order-status="active"]:has(>.ev-order-summary .ev-preparation-groups[data-prepared="true"])>.ev-order-summary{background:linear-gradient(118deg,#F7FBFF,#E6F1FC);border-bottom-color:#B6D1E5}
+.ev-order-accordion[data-order-status="active"]:has(>.ev-order-summary .ev-preparation-groups[data-prepared="true"]) .ev-order-avatar{background:#DDEBF8;color:#285981}
 .ev-preparation-toggle{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:44px;max-width:100%;padding:5px 9px;border:1px solid #D5B35E;border-radius:10px;background:#FFF0C4;color:#66440B;font:inherit;text-align:center;touch-action:manipulation}
 .ev-preparation-toggle strong{font-size:11px;line-height:1.2;font-weight:850}
 .ev-preparation-toggle small{font-size:9px;font-weight:650;line-height:1.2;text-decoration:underline;text-underline-offset:2px}
@@ -257,3 +257,7 @@
 .ev-order-search{margin:0 0 4px;max-width:520px}
 .ev-order-search input{min-height:44px}
 @media(max-width:620px){.ev-order-search{max-width:none}}
+
+/* Preparación por talla: un botón por grupo (M y XL/2XL los preparan personas distintas). */
+.ev-preparation-groups{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:100%}
+.ev-preparation-groups>.ev-preparation-toggle{flex:1 1 104px;min-width:0}
