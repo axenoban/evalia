@@ -25,8 +25,10 @@ update public.model_inventory set on_hand=48 where model_id in ('b1040000-0000-4
 update public.model_inventory set on_hand=12 where model_id='b1040000-0000-4000-8000-000000000054';
 create function pg_temp.stk(id text) returns jsonb language sql as $$ select public.get_model_stock(id::uuid) $$;
 create function pg_temp.ver(id text) returns bigint language sql as $$ select version from public.model_inventory where model_id=id::uuid $$;
-create function pg_temp.pv() returns bigint language sql as $$ select preparation_version from public.orders where id='b1040000-0000-4000-8000-000000000061' $$;
-create function pg_temp.ord() returns public.orders language sql as $$ select * from public.orders where id='b1040000-0000-4000-8000-000000000061' $$;
+-- El pedido se identifica por su cliente (el tercer argumento de create_evalia_order es la solicitud, no el pedido).
+create function pg_temp.oid() returns uuid language sql as $$ select id from public.orders where customer_id='b1040000-0000-4000-8000-000000000031' $$;
+create function pg_temp.pv() returns bigint language sql as $$ select preparation_version from public.orders where id=pg_temp.oid() $$;
+create function pg_temp.ord() returns public.orders language sql as $$ select * from public.orders where id=pg_temp.oid() $$;
 
 set local role authenticated;
 set local request.jwt.claims='{"sub":"b1040000-0000-4000-8000-000000000001","session_id":"b1040000-0000-4000-8000-000000000011","aal":"aal1"}';
@@ -50,18 +52,18 @@ select lives_ok($q$select public.create_evalia_order('b1040000-0000-4000-8000-00
 
 -- El vendedor marca cada grupo por separado; el pedido queda preparado al completar ambos.
 set local request.jwt.claims='{"sub":"b1040000-0000-4000-8000-000000000002","session_id":"b1040000-0000-4000-8000-000000000012","aal":"aal1"}';
-select lives_ok($q$select public.set_evalia_order_group_prepared('b1040000-0000-4000-8000-000000000061','M',true,pg_temp.pv())$q$,'el vendedor marca M preparado');
+select lives_ok($q$select public.set_evalia_order_group_prepared(pg_temp.oid(),'M',true,pg_temp.pv())$q$,'el vendedor marca M preparado');
 select ok((pg_temp.ord()).prepared_at is null and (pg_temp.ord()).prepared_groups ? 'M','solo M preparado: el pedido sigue pendiente');
-select throws_ok($q$select public.set_evalia_order_group_prepared('b1040000-0000-4000-8000-000000000061','S',true,pg_temp.pv())$q$,'22023',null,'no acepta una talla que el pedido no tiene');
-select throws_ok($q$select public.set_evalia_order_group_prepared('b1040000-0000-4000-8000-000000000061','XL',true,pg_temp.pv()-1)$q$,'40001',null,'rechaza una versión desactualizada');
-select lives_ok($q$select public.set_evalia_order_group_prepared('b1040000-0000-4000-8000-000000000061','XL',true,pg_temp.pv())$q$,'el vendedor marca XL/2XL preparado');
+select throws_ok($q$select public.set_evalia_order_group_prepared(pg_temp.oid(),'S',true,pg_temp.pv())$q$,'22023',null,'no acepta una talla que el pedido no tiene');
+select throws_ok($q$select public.set_evalia_order_group_prepared(pg_temp.oid(),'XL',true,pg_temp.pv()-1)$q$,'40001',null,'rechaza una versión desactualizada');
+select lives_ok($q$select public.set_evalia_order_group_prepared(pg_temp.oid(),'XL',true,pg_temp.pv())$q$,'el vendedor marca XL/2XL preparado');
 select ok((pg_temp.ord()).prepared_at is not null,'con M y XL preparados el pedido queda preparado');
-select is((select string_agg(size_group,',' order by version) from public.order_preparation_events where order_id='b1040000-0000-4000-8000-000000000061'),'M,XL','el historial guarda cada talla');
-select throws_ok($q$select public.set_evalia_order_prepared('b1040000-0000-4000-8000-000000000061',false,pg_temp.pv())$q$,'42501',null,'el vendedor no usa la marca del pedido completo');
+select is((select string_agg(size_group,',' order by version) from public.order_preparation_events where order_id=pg_temp.oid()),'M,XL','el historial guarda cada talla');
+select throws_ok($q$select public.set_evalia_order_prepared(pg_temp.oid(),false,pg_temp.pv())$q$,'42501',null,'el vendedor no usa la marca del pedido completo');
 
 -- Editar el pedido reinicia la preparación de todas las tallas.
 reset role;
-update public.orders set revision=revision+1 where id='b1040000-0000-4000-8000-000000000061';
+update public.orders set revision=revision+1 where id=pg_temp.oid();
 select ok((pg_temp.ord()).prepared_at is null and (pg_temp.ord()).prepared_groups='{}'::jsonb,'editar el pedido reinicia todas las tallas');
 select * from finish();
 rollback;
