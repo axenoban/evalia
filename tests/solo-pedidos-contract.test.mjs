@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {workspaceSource,componentSource} from './workspace-source.mjs';
 
-const page=readFileSync(new URL('../web/app/page.jsx',import.meta.url),'utf8');
+const page=workspaceSource();
 const api=readFileSync(new URL('../web/lib/api.js',import.meta.url),'utf8');
 
 test('El menú principal solo ofrece registrar pedidos y no ofrece reservas nuevas',()=>{
@@ -12,9 +13,7 @@ test('El menú principal solo ofrece registrar pedidos y no ofrece reservas nuev
  assert.doesNotMatch(page,/function Reservations\(/);
 });
 test('La captura únicamente confirma pedidos, con cliente, cantidades y colores',()=>{
- const start=page.indexOf('function BookingPanel('),end=page.indexOf('function LineComposition(',start);
- assert.ok(start>=0&&end>start);
- const source=page.slice(start,end);
+ const source=componentSource('BookingPanel');
  assert.match(source,/checkedPortions\(/);
  assert.match(source,/onOrder\(\{customerId,lines:review.lines,delivery,requestId:uuid\(\)\}\)/);
  assert.match(source,/validateDelivery\(method,destination\)/);
@@ -43,10 +42,9 @@ test('Registros históricos pendientes permanecen visibles sin creación nueva',
  assert.doesNotMatch(page,/tab==='reservations'/);
 });
 test('Pedidos y pagos mantienen navegación y pagos aprobados',()=>{
- for(const marker of ['function Orders(','function PaymentReview(','function DeliveryForm(','function OrderLinkPanel(','function ClientPanel(']){
+ for(const marker of ['function Orders(','function PaymentReview(','function OrderLinkPanel(','function ClientPanel(']){
   assert.ok(page.includes(marker),marker);
  }
- assert.match(page,/onDeliver=\{deliver\}/);
  assert.match(page,/onComplete=\{complete\}/);
  assert.match(page,/onSaveQr=\{saveQr\}/);
 });

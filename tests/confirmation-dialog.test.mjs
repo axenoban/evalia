@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createConfirmationGate} from '../web/lib/confirmation-gate.js';
+import {workspaceSource} from './workspace-source.mjs';
 test('one pending confirmation; cancel and duplicate requests fail closed',async()=>{
  const states=[],gate=createConfirmationGate(v=>states.push(v)),config={title:'Edit'};
  const first=gate.request(config);
@@ -25,7 +26,7 @@ test('normal confirmation resolves explicitly and can be reused after cancellati
  p=gate.request({title:'Two'});assert.equal(gate.confirm(),true);assert.deepEqual(await p,{confirmed:true,reason:''});
 });
 test('all existing native operational prompts use severity-aware confirmation; security controls retained',()=>{
- const page=readFileSync(new URL('../web/app/page.jsx',import.meta.url),'utf8');
+ const page=workspaceSource();
  const dialog=readFileSync(new URL('../web/app/confirmation-dialog.jsx',import.meta.url),'utf8');
  const css=readFileSync(new URL('../web/app/confirmation-dialog.css',import.meta.url),'utf8');
  assert.doesNotMatch(page,/\bwindow\.(?:confirm|alert|prompt)\(/);

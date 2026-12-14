@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {fitWithin,thumbPathFor,PHOTO_MAX,THUMB_MAX} from '../web/lib/photo-optimize.js';
 import {loadModelPhotos} from '../web/lib/product-data.js';
 import {assembleWorkspace} from '../web/lib/workspace-assembly.js';
+import {workspaceSource} from './workspace-source.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 
 test('tamaños: la foto completa ≤ 1600 px y la miniatura ≤ 600 px, sin agrandar fotos pequeñas',()=>{
@@ -25,7 +26,7 @@ test('sin miniatura se usa la foto completa; la vista ampliada usa siempre la co
  const w=assembleWorkspace({models:[{id:'a'},{id:'b'}],modelColors:[],colors:[],customers:[],reservations:[],reservationLines:[],reservationColors:[],orders:[],orderLines:[],orderColors:[],revisions:[],payments:[],paymentReviews:[],deliveries:[],deliveryLines:[],links:[],qrSettings:null,stocks:[],images:photos,financeEntries:[],deliveryEntries:[]});
  assert.deepEqual([w.models[0].imageUrl,w.models[0].fullImageUrl,w.models[0].thumbUrl],['u:thumbs/a.webp','u:models/a.jpg','u:thumbs/a.webp']);
  assert.deepEqual([w.models[1].imageUrl,w.models[1].thumbUrl],['u:models/b.jpg',null]);
- const page=read('web/app/page.jsx');
+ const page=workspaceSource();
  assert.match(page,/<img src=\{photo\.fullImageUrl\?\?photo\.imageUrl\}/);
  assert.match(page,/src=\{preview\|\|model\.fullImageUrl\|\|model\.imageUrl\}/);
 });
@@ -36,13 +37,13 @@ test('subida optimizada, miniatura no bloqueante, limpieza y botón para fotos a
  assert.match(api,/remove\(\[thumbPathFor\(path\)\]\)\.catch\(\(\)=>null\);\s*unwrap\(await db\.storage\.from\('evalia-models'\)\.remove\(\[path\]\)/);
  assert.match(api,/upload\(thumb,blob,\{contentType:'image\/webp',upsert:false\}\)/);
  assert.match(read('web/lib/server-private.js'),/imageUrl:image_path\?urls\.get\(thumbPathFor\(image_path\)\)\?\?urls\.get\(image_path\)\?\?null:null/);
- const page=read('web/app/page.jsx');
+ const page=workspaceSource();
  assert.match(page,/Optimizar fotos para clientes/);
  assert.match(page,/m\.is_active&&m\.image_path&&m\.fullImageUrl&&!m\.thumbUrl/);
 });
 
 test('paquete 4: inicio visible desde el HTML, módulos del propietario diferidos y estado de pedidos por lote',()=>{
- const page=read('web/app/page.jsx');
+ const page=workspaceSource();
  assert.match(page,/if\(!ready\)return <><main className="loading ev-boot-checking">Verificando acceso administrativo…<\/main>/);
  assert.match(page,/<Login booting onLogin=\{\(\)=>\{\}\} onRetryLogout=\{\(\)=>\{\}\} logoutPending=\{false\} busy error=""\/>/);
  assert.match(page,/readOnly=\{booting\}/);

@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {accountAction,INVITE_ROLES} from '../web/lib/admin-account-contract.js';
 import {mfaNextStep} from '../web/lib/mfa-flow.js';
+import {workspaceSource,componentSource} from './workspace-source.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
-const page=read('web/app/page.jsx');
-const section=name=>page.slice(page.indexOf('function '+name+'('),page.indexOf('\nfunction ',page.indexOf('function '+name+'(')+10));
+const page=workspaceSource();
+const section=name=>componentSource(name);
 
 test('invitaciones solo crean Administrador o Vendedor, nunca propietario',()=>{
  assert.deepEqual(INVITE_ROLES,['operator','seller']);

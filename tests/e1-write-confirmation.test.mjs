@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {writeThenRefresh,CONFIRMED_REFRESH_WARNING} from '../web/lib/write-confirmation.js';
+import {workspaceSource} from './workspace-source.mjs';
 test('escritura confirmada y recarga correcta devuelven el resultado',async()=>{
  const events=[];
  const result=await writeThenRefresh(async()=>{events.push('write');return 'id';},async()=>{events.push('refresh');});
@@ -22,7 +23,7 @@ test('escritura rechazada o de resultado desconocido no se declara confirmada ni
  assert.equal(writes,1);assert.equal(reads,0);
 });
 test('mutación administrativa y creación de enlace emplean el contrato y no entregan enlace tras cambiar identidad',()=>{
- const page=readFileSync(new URL('../web/app/page.jsx',import.meta.url),'utf8');
+ const page=workspaceSource();
  const mutation=page.slice(page.indexOf(' async function mutation('),page.indexOf(' async function addModel('));
  assert.match(mutation,/await writeThenRefresh\(fn,refresh\)/);
  assert.match(mutation,/if\(!result\.confirmed\)/);

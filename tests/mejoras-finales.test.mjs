@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {SEGMENTS,segmentInfo,segmentCounts,daysLabel,alertItems} from '../web/lib/customer-insights.js';
+import {workspaceSource,componentSource} from './workspace-source.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
-const page=read('web/app/page.jsx');
-const section=name=>{const i=page.indexOf('function '+name+'(');return page.slice(i,page.indexOf('\nfunction ',i+10));};
+const page=workspaceSource();
+const section=name=>componentSource(name);
 
 test('R2b: el cliente informa su pago desde su enlace; la base valida pedido, comprobante y límite',()=>{
  const sql=read('supabase/migrations/20261201120000_r2b_pago_cliente.sql');

@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-const page=readFileSync(new URL('../web/app/page.jsx',import.meta.url),'utf8');
+import {workspaceSource,componentSource} from './workspace-source.mjs';
+const page=workspaceSource();
 const api=readFileSync(new URL('../web/lib/api.js',import.meta.url),'utf8');
 const style=readFileSync(new URL('../web/app/orders.css',import.meta.url),'utf8');
 const toastCss=readFileSync(new URL('../web/app/toasts.css',import.meta.url),'utf8');
-const orders=page.slice(page.indexOf('function Orders('),page.indexOf('\nfunction ',page.indexOf('function Orders(')+10));
-const editor=page.slice(page.indexOf('function OrderEditPanel('),page.indexOf('\nfunction ',page.indexOf('function OrderEditPanel(')+10));
+const orders=componentSource('Orders');
+const editor=componentSource('OrderEditPanel');
 
 test('tarjetas completadas con tratamiento suave distinto de activas y talla resumida',()=>{
  assert.match(orders,/data-order-status=\{o.status\}/);

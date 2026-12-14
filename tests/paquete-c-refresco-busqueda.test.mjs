@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {buildOrderPageQuery,loadOrderPage,CUSTOMER_FILTER_LIMIT} from '../web/lib/order-page.js';
 import {loadFullWorkspace,loadLightWorkspace,PHOTO_RESIGN_MS} from '../web/lib/workspace-loader.js';
 import {createConfirmationGate} from '../web/lib/confirmation-gate.js';
+import {workspaceSource} from './workspace-source.mjs';
 const all={from:'',to:'',valid:true};
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 
@@ -49,7 +50,7 @@ test('C2: la búsqueda por cliente filtra en el servidor, con límite y resultad
  const none=await loadOrderPage(empty,{archived:false,range:all,page:1,size:25,customerIds:[]});
  assert.equal(none.view.total,0);assert.equal(empty.log.length,0);
  assert.deepEqual(await loadOrderPage(empty,{archived:false,range:all,page:3,size:25,customerIds:[]}),{redirect:1});
- const page=read('web/app/page.jsx');
+ const page=workspaceSource();
  assert.match(page,/findBookingCustomers\(workspace\.customers,query\)/);
  assert.match(page,/window\.setTimeout\(\(\)=>setQuery\(search\.trim\(\)\),300\)/);
  assert.match(page,/aria-label="Buscar pedidos por cliente"/);
@@ -93,7 +94,7 @@ test('C1: confirmación abierta detectable y el refresco automático no la cierr
  assert.equal(gate.isPending(),false);
  gate.request({title:'x'});assert.equal(gate.isPending(),true);assert.ok(shown);
  gate.cancel();assert.equal(gate.isPending(),false);
- const page=read('web/app/page.jsx'),controls=read('web/app/record-list-controls.jsx');
+ const page=workspaceSource(),controls=read('web/app/record-list-controls.jsx');
  assert.match(page,/const light=reason==='timer'&&Date\.now\(\)-loadedAt<FULL_REFRESH_MS;/);
  assert.match(page,/const FULL_REFRESH_MS=5\*60\*1000;/);
  assert.match(page,/refresh\(\{background:true,light\}\)/);

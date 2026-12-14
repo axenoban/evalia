@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {boliviaDay,dateRange,matchesDate,validDay,PAGE_SIZES} from '../web/lib/record-date-filters.js';
 import {pageOf} from '../web/lib/workspace-pagination.js';
+import {workspaceSource} from './workspace-source.mjs';
 const now=new Date('2026-11-27T03:59:59.999Z');
 test('day boundary uses Bolivia midnight, not UTC or browser timezone',()=>{
  assert.equal(boliviaDay(now),'2026-11-26');
@@ -46,7 +47,7 @@ test('date filtering precedes pagination, with selectable 10/25/50/100 and no lo
  }
 });
 test('all four lists wire shared date filters and numbered paginator without changing historical data',()=>{
- const page=readFileSync(new URL('../web/app/page.jsx',import.meta.url),'utf8');
+ const page=workspaceSource();
  const controls=readFileSync(new URL('../web/app/record-list-controls.jsx',import.meta.url),'utf8');
  const pkg=JSON.parse(readFileSync(new URL('../web/package.json',import.meta.url),'utf8'));
  const lock=JSON.parse(readFileSync(new URL('../web/package-lock.json',import.meta.url),'utf8'));

@@ -1,0 +1,431 @@
+'use client';
+// Sección «Pedidos»: listado, preparación por talla, cobro, entrega, edición y archivo.
+
+import {useEffect,useRef,useState} from 'react';
+import {paymentAmountOptions} from '../lib/product-data.js';
+import {ListPager,RecordListControls,useServerOrderList} from './record-list-controls.jsx';
+import {useConfirmation} from './confirmation-dialog.jsx';
+import {formatAvailableDozens} from '../lib/dashboard-presentation.js';
+import {deliveryLabel,validateDelivery} from '../lib/delivery.js';
+import {canAddModelToOrder,initialModelPortion} from '../lib/order-selection.js';
+import {matchesSearch} from '../lib/search-text.js';
+import {CUSTOMER_FILTER_LIMIT} from '../lib/order-page.js';
+import {isGroupPrepared,preparationGroups,preparedSince} from '../lib/order-preparation.js';
+import {findBookingCustomers} from '../lib/booking-review.js';
+import {amountCents,centsFromBs,checkedPortions,formatBs,portionQuantity,subtotalCents} from '../lib/domain.js';
+import {DeliveryMethodChoices,DestinationShortcut,Empty,Field,Notice,ProductImage,QuickOptions,Status,displayDate,initials,rup,uuid} from './ui-common.jsx';
+import {LineComposition,OrderLinkPanel,PaymentHistory,PortionEditor} from './order-parts.jsx';
+
+function PaymentForm({targetId,onSubmit,busy,balance}){
+ const [amount,setAmount]=useState(''),[note,setNote]=useState(''),[customAmount,setCustomAmount]=useState(false),[formError,setFormError]=useState('');
+ const suggested=paymentAmountOptions(balance);
+ const showCustom=customAmount||suggested.length===0||Boolean(amount&&!suggested.some(x=>x.value===amount));
+ const requestId=useRef(null);
+ async function submit(e){
+  e.preventDefault();setFormError('');
+  const parsed=amount.trim().replace(',','.');
+  if(!/^\d+(?:\.\d{1,2})?$/.test(parsed)||Number(parsed)<=0){setFormError('Escribe un importe mayor a cero, con hasta 2 decimales (ej. 150,50).');return;}
+  if(!requestId.current)requestId.current=uuid();
+  const ok=await onSubmit({
+   orderId:targetId,
+   amount:parsed,requestId:requestId.current,note:note.trim()||null
+  });
+  if(ok){requestId.current=null;setAmount('');setNote('');setCustomAmount(false);}
+ }
+ return <form className="money-form" onSubmit={submit}>
+  <p className="small-note">Registrar aviso de pago externo. <strong>No reduce el saldo</strong> hasta que el administrador compruebe la recepción y lo apruebe.</p>
+  <div className="form-inline">
+   <QuickOptions label="Monto informado (Bs)" options={suggested} value={amount} custom={showCustom} busy={busy} onSelect={value=>{setCustomAmount(false);setAmount(value);requestId.current=null;}} customLabel="Otro importe" onCustom={()=>{setCustomAmount(true);setAmount('');requestId.current=null;}}>
+    <Field title="Importe recibido"><input type="text" name={'payment-'+targetId} inputMode="decimal" placeholder="Ej. 150,50" disabled={busy}
+     value={amount} onChange={e=>{setAmount(e.target.value);setFormError('');requestId.current=null;}} required/></Field>
+   </QuickOptions>
+   <Field title="Referencia u observación (opcional)">
+    <input type="text" maxLength={1000} name="paymentNote" placeholder="Transferencia, efectivo…"
+     value={note} onChange={e=>{setNote(e.target.value);requestId.current=null;}}/></Field>
+  </div>
+  {formError&&<p className="form-error" role="alert">{formError}</p>}
+  <button className="button button-outline" type="submit" disabled={busy||!amount.trim()}>
+   {busy?'Registrando…':'＋ Informar pago para revisión'}</button>
+ </form>;
+}
+function LegacyCommitments({data,onConvert,busy}){
+ const {ask}=useConfirmation();
+ const active=data.reservations.filter(r=>r.status==='saved'||r.status==='in_review');
+ if(!active.length)return null;
+ return <details className="legacy-commitments surface">
+  <summary><strong>Registros anteriores pendientes ({active.length})</strong>
+   <span>Solo para resolver compromisos previos al cambio. No se pueden crear nuevos apartados.</span></summary>
+  <div className="legacy-commitment-list">
+   {active.map(r=>{
+    const customer=data.customers.find(c=>c.id===r.customer_id);
+    const payments=data.payments.filter(p=>p.reservation_id===r.id);
+    const protective=payments.some(p=>p.status==='approved'&&new Date(p.approved_at)<new Date(r.expires_at));
+    const canConvert=r.status==='saved'&&(new Date(r.expires_at)>new Date()||(protective&&new Date(r.review_at)>new Date()));
+    return <article className="legacy-commitment" key={r.id}>
+     <div className="record-head"><strong>{customer?.name||'Cliente'}</strong><Status value={r.status}/></div>
+     <p className="small-note">Registro anterior · {r.lines.reduce((sum,l)=>sum+Number(l.quantity),0)} prendas · Vencimiento: {displayDate(r.expires_at)}</p>
+     <div className="record-lines">{r.lines.map(l=>{
+      const model=data.models.find(m=>m.id===l.model_id);
+      return <div className="record-line-detail" key={l.id}>
+       <span>{l.model_name_snapshot??model?.name??'Modelo'} · {l.quantity} prendas</span>
+       <LineComposition line={l} colors={data.colors} compact/>
+      </div>;
+     })}</div>
+     {payments.length>0&&<PaymentHistory items={payments} compact/>}
+     {canConvert?<button type="button" className="button button-outline" disabled={busy}
+       onClick={async()=>{if(await ask({severity:'normal',title:'Confirmar compra',message:'Confirma solo si el cliente aceptó comprar estas prendas. El registro pasará a pedido sin descontar stock dos veces.',facts:[{label:'Cliente',value:customer?.name||'Cliente'},{label:'Prendas',value:r.lines.reduce((sum,l)=>sum+Number(l.quantity),0)}],confirmLabel:'Convertir en pedido'}))await onConvert(r.id);}}>
+       Confirmar compra y convertir en pedido</button>:
+       <p className="small-note">{r.status==='in_review'?'Este registro antiguo tiene protección de depósito y requiere revisión administrativa; su cupo no se libera automáticamente.':'Su vigencia terminó. El procesador anterior liberará las prendas si no hay depósito oportuno.'}</p>}
+    </article>;
+   })}
+  </div>
+ </details>;
+}
+function OrderQuickActions({order,finance,delivery,payments,onQuick,busy,compact=false}){
+ const {ask}=useConfirmation();
+ const [note,setNote]=useState('');
+ const attempt=useRef(null);
+ const balance=amountCents(finance.pending??0);
+ const excess=amountCents(finance.excess??0);
+ const remaining=Number(delivery.remaining??0);
+ const pendingEvidence=payments.some(p=>p.status==='pending'||p.status==='observed');
+ const canPay=balance>0n&&excess===0n&&!pendingEvidence;
+ const canDeliver=balance===0n&&excess===0n&&remaining>0;
+ async function run(action){
+  const money=action!=='deliver',goods=action!=='pay';
+  const details=action==='pay'
+   ?'¿Confirmas que recibiste '+formatBs(balance)+' y verificaste el ingreso? El pedido quedará pagado, pero sin retirar.'
+   :action==='deliver'
+   ?'¿Confirmas que entregaste físicamente las '+remaining+' prendas restantes? El pedido se cerrará como COMPLETADO.'
+   :'¿Confirmas que recibiste '+formatBs(balance)+' y entregaste físicamente las '+remaining+' prendas restantes? Se cerrará el pedido COMPLETADO.';
+  if(!await ask({severity:'critical',title:action==='pay'?'Confirmar cobro':action==='deliver'?'Confirmar entrega':'Confirmar cobro y entrega',message:details,facts:[...(money?[{label:'Importe recibido',value:formatBs(balance)}]:[]),...(goods?[{label:'Prendas entregadas',value:remaining}]:[])],notice:'Esta operación se registra en el historial y no puede deshacerse desde el panel.',confirmLabel:action==='pay'?'Registrar cobro':action==='deliver'?'Registrar entrega':'Cobrar y entregar'}))return;
+  if(!attempt.current||attempt.current.action!==action||attempt.current.note!==note)
+   attempt.current={id:uuid(),action,note};
+  const ok=await onQuick({orderId:order.id,action,requestId:attempt.current.id,
+   note:note.trim()||null,moneyReceived:money,goodsDelivered:goods});
+  if(ok){attempt.current=null;setNote('');}
+ }
+ if(order.status!=='active')return null;
+ // Variante compacta: mismas condiciones canPay/canDeliver y misma confirmación crítica, sin textos largos.
+ if(compact)return <div className="ev-next-step-actions" role="group" aria-label="Siguiente paso del pedido">
+  {pendingEvidence&&<p className="express-warning" role="alert">Hay un comprobante sin resolver. Revísalo en Pagos antes de registrar un cobro total.</p>}
+  {excess>0n&&<p className="express-warning" role="alert">Existe un exceso de dinero aprobado. Concílialo antes del cierre rápido.</p>}
+  {canPay&&remaining>0&&<button type="button" className="button express-primary" disabled={busy} onClick={()=>run('pay_deliver')}>✓ Cobrar {formatBs(balance)} y entregar todo</button>}
+  {canPay&&<button type="button" className={'button '+(remaining>0?'express-secondary':'express-primary')} disabled={busy} onClick={()=>run('pay')}>Registrar pago total</button>}
+  {canDeliver&&<button type="button" className="button express-primary" disabled={busy} onClick={()=>run('deliver')}>✓ Entregar todo y completar</button>}
+  {(canPay||canDeliver)&&<details className="ev-next-step-note"><summary>Agregar nota (opcional)</summary>
+   <input type="text" maxLength={1000} value={note} aria-label="Nota o referencia de operación" placeholder="Ej. efectivo, QR verificado…" onChange={e=>{setNote(e.target.value);attempt.current=null;}}/>
+  </details>}
+ </div>;
+ return <section className="express-checkout" aria-label="Acciones rápidas del pedido">
+  <div className="express-checkout-heading">
+   <span className="express-icon" aria-hidden="true">✓</span>
+   <div><h3>Finalizar pedido rápidamente</h3>
+    <p>Registra el cobro verificado y la entrega total. Los abonos y comprobantes se consultan por separado.</p></div>
+  </div>
+  <div className="express-status" role="status">
+   <div className={balance===0n?'complete':'pending'}><span>Pago</span><b>{balance===0n?'Total recibido':'Restan '+formatBs(balance)}</b></div>
+   <div className={remaining===0?'complete':'pending'}><span>Entrega</span><b>{remaining===0?'Todo entregado':remaining+' prendas por retirar'}</b></div>
+  </div>
+  {pendingEvidence&&<p className="express-warning" role="alert">
+    Hay un comprobante o aviso de pago sin resolver. Revísalo en Pagos antes de registrar un cobro total para evitar duplicarlo.
+   </p>}
+  {excess>0n&&<p className="express-warning" role="alert">Existe un exceso de dinero aprobado. Concílialo antes de usar el cierre rápido.</p>}
+  {(canPay||canDeliver)&&<label className="express-note">
+   <span>Nota o referencia de operación (opcional)</span>
+   <input type="text" maxLength={1000} value={note} placeholder="Ej. efectivo, QR verificado…"
+    onChange={e=>{setNote(e.target.value);attempt.current=null;}}/>
+   </label>}
+  {(canPay||canDeliver)&&<div className="express-actions">
+   {canPay&&remaining>0&&<button type="button" className="button express-primary" disabled={busy}
+      onClick={()=>run('pay_deliver')}>
+      ✓ Cobrar saldo y entregar todo</button>}
+   {canPay&&<button type="button" className="button express-secondary" disabled={busy}
+      onClick={()=>run('pay')}>Registrar pago total recibido</button>}
+   {canDeliver&&<button type="button" className="button express-primary" disabled={busy}
+      onClick={()=>run('deliver')}>✓ Entregar todo y completar</button>}
+  </div>}
+  <p className="express-disclaimer">Las acciones de cobro exigen que el dinero haya sido recibido y comprobado. Las de entrega exigen que las prendas hayan sido entregadas físicamente. Se guardan con auditoría e impiden duplicados.</p>
+ </section>;
+}
+function OrderDeliveryEditor({order,customer,onSave,busy}){
+ const [method,setMethod]=useState(order.fulfillment_method==='legacy'?'':order.fulfillment_method);
+ const [destination,setDestination]=useState(order.shipping_destination??customer?.shipping_destination??'');
+ const [error,setError]=useState('');
+ const requestId=useRef(null);
+ async function save(e){
+  e.preventDefault();setError('');
+  try{
+   const delivery=validateDelivery(method,destination);
+   if(!requestId.current)requestId.current=uuid();
+   const ok=await onSave({orderId:order.id,...delivery,requestId:requestId.current});
+   if(ok)requestId.current=null;
+  }catch(e){setError(e.message);}
+ }
+ return <form className="order-delivery-editor" onSubmit={save}>
+  <DeliveryMethodChoices label="Modalidad de este pedido" method={method} busy={busy} onChange={value=>{setMethod(value);if(value!=='shipping')setDestination('');requestId.current=null;}}/>
+  {method==='shipping'&&<DestinationShortcut destination={destination} known={customer?.shipping_destination} busy={busy} onSelect={value=>{setDestination(value);requestId.current=null;}}/>}
+  {method==='shipping'&&<Field title="Destino de este pedido">
+   <input value={destination} aria-label="Cambiar destino del pedido" required minLength={2} maxLength={200}
+    onChange={e=>{setDestination(e.target.value);requestId.current=null;}}/>
+  </Field>}
+  {error&&<p className="form-error" role="alert">{error}</p>}
+  <button className="button button-outline" type="submit" disabled={busy}>Guardar entrega y destino</button>
+  <p className="small-note">Se registra el cambio. Si ya imprimiste una etiqueta, vuelve a imprimirla tras corregir los datos.</p>
+ </form>;
+}
+function OrderEditPanel({order,data,busy,onSave,onCancel}){
+ const {ask}=useConfirmation();
+ const requestId=useRef(null);
+ const [search,setSearch]=useState('');
+ const [error,setError]=useState('');
+ const [portions,setPortions]=useState(()=>Object.fromEntries(order.lines.map(l=>[
+  l.model_id,{dozens:String(l.dozen_count??0),extraColorIds:[...(l.extraColorIds??[])]}
+ ])));
+ const models=data.models.filter(m=>m.is_active);
+ const original=new Map(order.lines.map(l=>[l.model_id,l]));
+ const effectiveStock=Object.fromEntries(models.map(m=>{
+  const s=data.stock[m.id]||{};
+  return [m.id,{...s,available:Number(s.available??0)+Number(original.get(m.id)?.quantity??0)}];
+ }));
+ const selected=models.filter(m=>Object.hasOwn(portions,m.id));
+ const available=models.filter(m=>!Object.hasOwn(portions,m.id)&&
+  matchesSearch(m.name+' '+m.size_label,search));
+ const preview=selected.reduce((sum,m)=>{
+  const s=portions[m.id];
+  if(!/^(0|[1-9]\d*)$/.test(String(s.dozens)))return sum;
+  const quantity=portionQuantity(Number(s.dozens),s.extraColorIds);
+  if(!Number.isSafeInteger(quantity)||quantity<6)return sum;
+  return sum+subtotalCents(original.get(m.id)?.price_dozen_bs??m.price_dozen_bs,quantity);
+ },0n);
+ function change(id,value){requestId.current=null;setError('');setPortions(p=>({...p,[id]:value}));}
+ function remove(id){requestId.current=null;setError('');setPortions(p=>{const next={...p};delete next[id];return next;});}
+ async function save(e){
+  e.preventDefault();setError('');
+  try{
+   const lines=checkedPortions(models,portions,effectiveStock,data.colors);
+   if(!await ask({severity:'warning',title:'Guardar cambios del pedido',message:'Se actualizarán el inventario y el importe del pedido.',facts:[{label:'Total actual',value:formatBs(order.lines.reduce((sum,l)=>sum+centsFromBs(l.subtotal_bs),0n))},{label:'Nuevo total',value:formatBs(preview)}],notice:'Comunica los cambios al comprador.',confirmLabel:'Guardar cambios'}))return;
+   if(!requestId.current)requestId.current=uuid();
+   await onSave({orderId:order.id,lines,expectedRevision:order.revision,requestId:requestId.current});
+  }catch(err){setError(err.message);}
+ }
+ return <form className="ev-order-edit-panel" onSubmit={save} aria-label="Modificar modelos y cantidades del pedido">
+  <div className="ev-order-edit-heading"><h3>Editar modelos y cantidades</h3>
+   <p>Los modelos existentes conservan su precio confirmado; los nuevos usan su precio vigente.
+    Las docenas siguen siendo surtidas y las unidades adicionales exigen colores distintos.</p></div>
+  <label className="search ev-order-edit-search"><span aria-hidden="true">⌕</span>
+   <input type="search" placeholder="Buscar modelo para agregar" aria-label="Buscar modelos para editar pedido"
+    value={search} onChange={e=>setSearch(e.target.value)}/></label>
+  {available.length>0&&<div className="ev-order-edit-add-list" aria-label="Agregar modelos">
+   {available.map(m=>{
+    const count=data.colors.filter(c=>m.colorIds?.includes(c.id)&&c.is_active).length;
+    const allowed=canAddModelToOrder(data.stock[m.id],count);
+    return <button type="button" key={m.id} className="ev-order-edit-add"
+     disabled={busy||!allowed} onClick={()=>{
+      try{change(m.id,initialModelPortion(data.stock[m.id],count));}
+      catch(e){setError(e.message);}
+     }}>
+     <ProductImage model={m}/><span><strong>{m.name}</strong><small>Talla {m.size_label} · {formatAvailableDozens(data.stock[m.id]?.available??0)} libres</small></span>
+     <b aria-hidden="true">＋</b>
+    </button>;
+   })}
+  </div>}
+  <div className="ev-order-edit-selected">
+   {selected.map(m=><PortionEditor key={m.id} model={m} colors={data.colors}
+    stock={effectiveStock[m.id]} selection={portions[m.id]} busy={busy}
+    onChange={v=>change(m.id,v)} onRemove={()=>remove(m.id)}/>)}
+   {!selected.length&&<p className="form-hint">El pedido debe conservar al menos un modelo.</p>}
+  </div>
+  <div className="ev-order-edit-footer">
+   <span>Total propuesto <strong>{formatBs(preview)}</strong></span>
+   <div><button type="button" className="button button-outline" onClick={onCancel}>Cancelar</button>
+    <button type="submit" className="button button-primary" disabled={busy||!selected.length}>
+     {busy?'Guardando…':'Guardar cambios'}</button></div>
+  </div>
+  {error&&<p className="form-error" role="alert">{error}</p>}
+  <p className="small-note">Solo pedidos activos sin pagos, entregas ni enlace privado activo. No modifica cobros ya realizados ni envía mensajes automáticamente.</p>
+ </form>;
+}
+function Orders({data:workspace,focusOrder,onClearFocus,onRepeat,onReport,onComplete,onQuick,onIssueLink,onRevokeLink,onConvertLegacy,onUpdateFulfillment,onPrint,onEdit,onArchiveOrder,onPreparation,busy,canManage=true}){
+ const {ask}=useConfirmation();
+ const [editingId,setEditingId]=useState(null),[linkOpen,setLinkOpen]=useState(null);
+ const [showArchived,setShowArchived]=useState(false);
+ const [search,setSearch]=useState(''),[query,setQuery]=useState('');
+ useEffect(()=>{const timer=window.setTimeout(()=>setQuery(search.trim()),300);return ()=>window.clearTimeout(timer);},[search]);
+ // Búsqueda por cliente en el servidor: nombre o WhatsApp sin tildes sobre el directorio autorizado.
+ const matched=query&&!focusOrder?findBookingCustomers(workspace.customers,query):null;
+ const tooMany=Boolean(matched&&matched.length>CUSTOMER_FILTER_LIMIT);
+ const customerIds=matched&&!tooMany?matched.map(c=>c.id):null;
+ const list=useServerOrderList(workspace,showArchived,focusOrder,customerIds);
+ useEffect(()=>{list.setPage(1);setEditingId(null);},[query]);// eslint-disable-line react-hooks/exhaustive-deps
+ const {view}=list;
+ const data=list.details?{...workspace,...list.details}:workspace;
+ const pageBusy=busy||list.loading||Boolean(list.error);
+ const changeArchive=archived=>{onClearFocus?.();setShowArchived(archived);list.setPage(1);setEditingId(null);};
+ return <><header className="ev-orders-heading"><p className="eyebrow">{showArchived?'HISTORIAL COMERCIAL':'PEDIDOS CONFIRMADOS'}</p><h1>{showArchived?'Pedidos archivados':'Pedidos'}</h1></header>
+  {focusOrder&&<button type="button" className="button button-outline" onClick={()=>{onClearFocus();list.clear();}}>Ver todos los pedidos</button>}
+  {canManage&&!showArchived&&!focusOrder&&<LegacyCommitments data={workspace} onConvert={onConvertLegacy} busy={busy}/>}
+  {!focusOrder&&<label className="search ev-order-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="Buscar pedidos por cliente" placeholder="Buscar por cliente o WhatsApp…" value={search} onChange={e=>setSearch(e.target.value)}/></label>}
+  {tooMany&&<p className="small-note" role="status">{matched.length} clientes coinciden con «{query}». Escribe más letras o el número de WhatsApp para filtrar los pedidos.</p>}
+  <RecordListControls list={list} dateLabel={showArchived?"Fecha de archivo":"Fecha de confirmación del pedido"} busy={busy} onChange={()=>setEditingId(null)}/>
+  {list.loading&&<p className="small-note" role="status">{list.refreshing?'Actualizando pedidos; las acciones quedan temporalmente desactivadas.':'Cargando página de pedidos…'}</p>}
+  {list.error&&<div role="alert" className="surface pad"><p>No se pudieron actualizar los pedidos. {view?'Los datos visibles no están verificados. ':''}{list.error}</p><button type="button" className="button button-outline" disabled={busy} onClick={list.retry}>Reintentar</button></div>}
+  {!list.range.valid||!view?null:view.total?<div className="record-list ev-order-accordion-list" aria-label="Lista de pedidos">
+   {view.items.map(o=>{
+    const customer=data.customers.find(x=>x.id===o.customer_id);
+    const total=o.lines.reduce((sum,l)=>sum+centsFromBs(l.subtotal_bs),0n);
+    const finance=data.finances[o.id]||{total:0,approved:0,pending:0,excess:0};
+    const delivery=data.deliveryStats[o.id]||{ordered:0,delivered:0,remaining:0};
+    const orderedUnits=o.lines.reduce((sum,l)=>sum+Number(l.quantity||0),0);
+    const relatedPayments=data.payments.filter(p=>p.order_id===o.id||
+      (o.origin_reservation_id&&p.reservation_id===o.origin_reservation_id));
+    const editReason=o.status!=='active'?'El pedido está completado':
+     o.origin_reservation_id?'Pedido originado en un registro histórico':
+     relatedPayments.length?'Tiene movimientos o avisos de pago':
+     data.deliveries.some(d=>d.order_id===o.id)||Number(delivery.delivered)>0?'Ya registra una entrega':
+     data.links.some(l=>l.order_id===o.id&&!l.revoked_at)?'Tiene un enlace privado activo':
+     o.lines.some(l=>l.dozen_count===null||l.dozen_count===undefined||
+       !data.models.some(m=>m.id===l.model_id&&m.is_active))?'Composición antigua o modelo inactivo':
+     o.lines.some(l=>data.stock[l.model_id]?.blocked)?'Modelo con inventario en revisión':
+     !Number.isSafeInteger(o.revision)?'Falta habilitar la edición en Supabase':null;
+    const canArchive=!o.archived_at&&((o.status==='completed'&&!relatedPayments.some(p=>p.status==='pending'||p.status==='observed'))||(o.status==='active'&&!relatedPayments.length&&!data.deliveries.some(d=>d.order_id===o.id)&&Number(delivery.delivered)===0));
+    const sizes=[...new Set(o.lines.map(l=>l.size_label_snapshot??data.models.find(m=>m.id===l.model_id)?.size_label).filter(Boolean))];
+    const prepGroups=preparationGroups(o);
+    return <details className="record order-record ev-order-accordion" key={o.id} name="evalia-orders" open={focusOrder===o.id?true:undefined} data-order-status={o.status}>
+     <summary className="ev-order-summary">
+      <span className="ev-order-summary-primary">
+       <span className="avatar ev-order-avatar" aria-hidden="true">{initials(customer?.name)}</span>
+       <span className="ev-order-identification">
+        <strong>{customer?.name||'Cliente'}</strong>
+        <small>{displayDate(o.confirmed_at)}</small>
+        {o.clientOrder&&<span className="ev-client-origin" title="Registrado por el cliente con su enlace personal">📱 Pedido del cliente</span>}
+       </span>
+      </span>
+      <span className="ev-order-summary-facts">
+       <span className="ev-order-summary-count">{o.lines.length} {o.lines.length===1?'modelo':'modelos'} · {rup(orderedUnits)} prendas</span>
+       {sizes.length>0&&<span className="ev-order-sizes">{sizes.length===1?'Talla ':'Tallas '}{sizes.join(' · ')}</span>}
+       <span className="ev-order-summary-delivery">{deliveryLabel(o.fulfillment_method)}</span>
+      </span>
+      <span className="ev-order-summary-end">
+       <strong className="ev-order-summary-total">{formatBs(total)}</strong>
+       {o.status==='active'&&!o.archived_at&&prepGroups.length?<span className="ev-preparation-groups" data-prepared={Boolean(o.prepared_at)} role="group" aria-label={'Preparación por talla: '+(customer?.name||'Cliente')}>
+        {prepGroups.map(({group,label})=>{const done=isGroupPrepared(o,group),since=preparedSince(o,group);return <button type="button" key={group} className="ev-preparation-toggle" data-prepared={done} disabled={pageBusy}
+         title={done&&since?'Preparado '+displayDate(since):undefined}
+         aria-label={(done?'Volver a en preparación talla ':'Marcar preparada talla ')+label+': '+(customer?.name||'Cliente')} onClick={e=>{e.preventDefault();e.stopPropagation();onPreparation(o,group,label);}}>
+         <strong>{done?'✓ '+label+' lista':label+' por preparar'}</strong><small>{done?'Deshacer':'Marcar preparado'}</small></button>;})}
+       </span>:<Status value={o.status}/>}
+       {o.archived_at&&<span className="ev-order-archive-label">Archivado</span>}
+      </span>
+      <span className="ev-order-expand" aria-hidden="true">⌄</span>
+     </summary>
+     <div className="ev-order-expanded">
+      {o.archived_at&&<p className="small-note">Archivado · {displayDate(o.archived_at)} · {o.archive_reason}{o.status==='voided'?' · Sin cobros ni entregas pendientes.':''}</p>}
+      {o.status==='active'&&<div className="ev-order-finance-brief" aria-label="Situación del cobro">
+       {amountCents(finance.pending)>0n?
+        <span className="ev-order-balance-due"><span>Saldo por cobrar</span><strong>{formatBs(amountCents(finance.pending))}</strong></span>:
+        <span className="ev-order-balance-ready">{Number(delivery.remaining)>0?'Pago verificado · entrega pendiente':'Pago y entrega registrados'}</span>}
+       {amountCents(finance.pending)>0n&&amountCents(finance.approved)>0n&&
+        <small>Abonos aprobados: {formatBs(amountCents(finance.approved))}</small>}
+      </div>}
+      {canManage&&<div className="ev-order-next" aria-label="Acciones principales del pedido">
+       {o.status==='active'&&<OrderQuickActions compact order={o} finance={finance} delivery={delivery}
+        payments={relatedPayments} onQuick={onQuick} busy={pageBusy}/>}
+       <div className="ev-next-step-secondary">
+        {o.status!=='voided'&&o.fulfillment_method!=='legacy'&&<button type="button" className="button button-outline" disabled={pageBusy} onClick={()=>onPrint(o,customer)}>🖨 {o.fulfillment_method==='shipping'?'Imprimir etiqueta':'Imprimir comprobante'}</button>}
+        {!o.archived_at&&o.status==='active'&&<button type="button" className="button button-outline" aria-expanded={linkOpen===o.id} onClick={()=>{setLinkOpen(o.id);window.requestAnimationFrame(()=>document.getElementById('order-link-'+o.id)?.scrollIntoView({block:'nearest'}));}}>WhatsApp y enlace</button>}
+       </div>
+      </div>}
+      {Number(finance.excess)>0&&<Notice type="error">Existe exceso de pago para conciliación: {formatBs(amountCents(finance.excess))}. No se puede cerrar automáticamente.</Notice>}
+      <section className="ev-order-model-section" aria-label="Modelos incluidos en el pedido">
+       <h3>Modelos</h3>
+       <div className="order-lines">
+        {o.lines.map(l=>{const m=data.models.find(x=>x.id===l.model_id);
+         return <div className="order-product" key={l.id||l.model_id}>
+          {m?.is_active&&<ProductImage model={m}/>}
+          <div className="order-product-data">
+           <strong>{l.model_name_snapshot??m?.name??'Modelo'}</strong>
+           <small>Talla {l.size_label_snapshot??m?.size_label??'—'}</small>
+           <LineComposition line={l} colors={data.colors} compact/>
+          </div>
+          <div className="order-line-price">
+           {Number(l.quantity)!==12&&<small>{formatBs(centsFromBs(l.price_dozen_bs))} / doc.</small>}
+           <strong>{formatBs(centsFromBs(l.subtotal_bs))}</strong>
+          </div>
+         </div>;
+        })}
+       </div>
+      </section>
+      {canManage&&<details className="ev-order-print-details" aria-label="Impresión y destino del pedido">
+       <summary>Impresión y destino <span aria-hidden="true">⌄</span></summary>
+       <section className="order-shipping-panel ev-order-shipping" aria-label="Entrega e impresión">
+        {o.fulfillment_method==='shipping'&&<p>Destino: {o.shipping_destination}</p>}
+        {o.fulfillment_method==='legacy'&&<p>Pedido anterior a la clasificación de entregas. Indica cómo se entregará para habilitar la impresión.</p>}
+        {o.status!=='voided'&&o.fulfillment_method!=='legacy'&&<button type="button" className="button button-primary"
+         disabled={pageBusy} onClick={()=>onPrint(o,customer)}>🖨 {o.fulfillment_method==='shipping'?'Vista previa de etiqueta de envío':'Vista previa del comprobante'}</button>}
+        {o.status==='active'&&<details className="order-delivery-details">
+         <summary>{o.fulfillment_method==='legacy'?'Clasificar entrega para imprimir':'Corregir destino o modalidad'}</summary>
+         <OrderDeliveryEditor order={o} customer={customer} onSave={onUpdateFulfillment} busy={pageBusy}/>
+        </details>}
+       </section>
+      </details>}
+      {canManage&&<div id={'order-link-'+o.id}>
+      <details className="ev-order-link-details" open={linkOpen===o.id} onToggle={e=>{const opened=e.currentTarget.open;setLinkOpen(current=>opened?o.id:current===o.id?null:current);}}>
+       <summary>WhatsApp y enlace privado <span aria-hidden="true">⌄</span></summary>
+       {!o.archived_at&&<OrderLinkPanel order={o} data={data} onIssue={onIssueLink} onRevoke={onRevokeLink} busy={pageBusy}/>}
+      </details>
+      </div>}
+      <details className="ev-order-management" aria-label="Gestión y acciones del pedido">
+       <summary><span>{o.status==='active'?'Cobro y cierre':'Historial y seguimiento'}</span></summary>
+       <div className="order-operations ev-order-operations">
+        <details className="order-advanced" aria-label="Abonos y comprobantes">
+         <summary>Abonos y comprobantes <span>Ver historial</span></summary>
+         <div className="order-advanced-body">
+          <h3>Historial de pagos</h3>
+          <PaymentHistory items={relatedPayments}/>
+          {o.status==='active'&&Number(finance.pending)>0&&
+           <PaymentForm targetId={o.id} onSubmit={onReport} busy={pageBusy} balance={finance.pending}/>}
+         </div>
+        </details>
+        {canManage&&o.status==='active'&&<button className="button button-primary" type="button"
+         disabled={pageBusy||Number(finance.pending)!==0||Number(finance.excess)!==0||Number(delivery.remaining)!==0}
+         onClick={()=>onComplete(o.id)}>✓ Marcar COMPLETADO</button>}
+        {o.status==='completed'&&<p className="small-note">Pedido completado: pago acreditado y retirada total registrados. El enlace privado queda inactivo.</p>}
+       </div>
+      </details>
+      <details className="ev-order-more">
+       <summary>Más acciones</summary>
+       <div className="ev-order-more-body">
+      {canManage&&o.status==='active'&&<div className="ev-order-edit-access">
+       <button type="button" className="button button-outline ev-order-edit-button" disabled={pageBusy||Boolean(editReason)}
+        onClick={()=>setEditingId(current=>current===o.id?null:o.id)}>
+        {editingId===o.id?'Cerrar edición':'✎ Editar pedido'}
+       </button>
+       {editReason&&<span className="ev-edit-restriction">{editReason}</span>}
+      </div>}
+      {canManage&&editingId===o.id&&!editReason&&<OrderEditPanel key={o.id+'-'+o.revision}
+       order={o} data={data} busy={pageBusy} onCancel={()=>setEditingId(null)}
+       onSave={async params=>{const ok=await onEdit(params);if(ok)setEditingId(null);return ok;}}/>}
+      <button type="button" className="button button-outline" disabled={pageBusy||o.status==='voided'} onClick={()=>onRepeat(o)}>Repetir como nuevo pedido</button>
+      {canManage&&!o.archived_at&&<div className="ev-order-archive-action">
+        <button type="button" className="button ev-archive-button" disabled={pageBusy||!canArchive} onClick={async()=>{
+         const explanation=o.status==='active'?'Anular este pedido libera las prendas comprometidas y desactiva su enlace.':'Archivar este pedido solo lo oculta. Conserva los cobros y las entregas registrados.';
+         const decision=await ask({severity:o.status==='active'?'critical':'warning',title:o.status==='active'?'Anular pedido':'Archivar pedido',message:explanation,facts:[{label:'Cliente',value:customer?.name||'Cliente'},{label:'Total',value:formatBs(total)}],reasonRequired:true,confirmLabel:o.status==='active'?'Anular pedido':'Archivar pedido'});
+         if(decision?.confirmed&&decision.reason)await onArchiveOrder(o.id,decision.reason);
+        }}>{o.status==='active'?'Anular y ocultar pedido':'Archivar pedido'}</button>
+        {!canArchive&&<span className="small-note">Resuelve primero los movimientos pendientes. No se anulan pedidos activos con pagos, avisos o entregas.</span>}
+       </div>}
+       </div>
+      </details>
+     </div>
+    </details>;
+   })}
+  </div>:<Empty title={customerIds?"Sin pedidos de ese cliente":list.preset!=='all'?"Sin pedidos en este rango":showArchived?"Sin pedidos archivados":"Aún no hay pedidos"} detail={customerIds?"Revisa el nombre o WhatsApp, o cambia las fechas.":list.preset!=='all'?"Cambia las fechas o quita el filtro.":showArchived?"Los registros archivados se conservan aquí.":"Registra la primera compra confirmada desde Nuevo pedido."}/>}
+  {view&&<ListPager view={view} onPage={p=>{list.setPage(p);setEditingId(null);}} label="Páginas de pedidos" busy={busy||list.loading}/> }
+  <nav className="ev-order-archive-toolbar" aria-label="Vista de pedidos">
+   <button type="button" className="button button-outline" aria-pressed={!showArchived} disabled={busy} onClick={()=>changeArchive(false)}>Pedidos vigentes e historial</button>
+   <button type="button" className="button button-outline" aria-pressed={showArchived} disabled={busy} onClick={()=>changeArchive(true)}>Archivados ({workspace.orders.filter(o=>o.archived_at).length})</button>
+  </nav>
+ </>;
+}
+
+export {Orders};

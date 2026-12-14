@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import config from '../web/next.config.mjs';
+import {workspaceSource} from './workspace-source.mjs';
 
-const page=readFileSync(new URL('../web/app/page.jsx',import.meta.url),'utf8');
+const page=workspaceSource();
 const api=readFileSync(new URL('../web/lib/api.js',import.meta.url),'utf8');
 const client=readFileSync(new URL('../web/lib/supabase.js',import.meta.url),'utf8');
 const login=page.slice(page.indexOf('function Login('),page.indexOf('export default function HomePage('));

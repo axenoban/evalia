@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {formatAvailableDozens,formatModelDozenPrice,countModelsWithStock} from '../web/lib/dashboard-presentation.js';
+import {workspaceSource,componentSource,componentsSource} from './workspace-source.mjs';
 
 test('el stock libre se expresa por docenas y unidades, sin redondear',()=>{
  assert.equal(formatAvailableDozens(0),'0 unidades');
@@ -26,8 +27,8 @@ test('los precios mostrados proceden del propio modelo',()=>{
 });
 
 test('dashboard consume disponibilidad libre y no altera la gestión de pedidos',()=>{
- const page=readFileSync(new URL('../web/app/page.jsx',import.meta.url),'utf8');
- const dashboard=page.slice(page.indexOf('function DashboardProductCard'),page.indexOf('function StockTable('));
+ const page=workspaceSource();
+ const dashboard=componentsSource('DashboardProductCard','AlertsPanel','CustomerHistory','Dashboard');
  assert.match(dashboard,/formatAvailableDozens\(stock\?\.available\?\?0\)/);
  assert.match(dashboard,/formatModelDozenPrice\(model\.price_dozen_bs\)/);
  assert.match(dashboard,/data\.orders\.filter\(o=>o\.status==='active'&&!o\.archived_at\)/);
@@ -61,8 +62,8 @@ test('modelos con stock cuenta modelos activos distintos con disponibilidad posi
  assert.equal(countModelsWithStock([],{}),0);
 });
 test('dashboard prioriza dos indicadores, modelos y después las acciones y secciones de apoyo',()=>{
- const page=readFileSync(new URL('../web/app/page.jsx',import.meta.url),'utf8');
- const dashboard=page.slice(page.indexOf('function Dashboard('),page.indexOf('\nfunction ',page.indexOf('function Dashboard(')+10));
+ const page=workspaceSource();
+ const dashboard=componentSource('Dashboard');
  assert.equal((dashboard.match(/<SummaryCard /g)||[]).length,2);
  assert.match(dashboard,/label="Pedidos pendientes" value=\{activeOrders.length\}/);
  assert.match(dashboard,/label="Modelos con stock" value=\{modelsWithStock\}/);

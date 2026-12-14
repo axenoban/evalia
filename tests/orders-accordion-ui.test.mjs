@@ -1,13 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-const page=readFileSync(new URL('../web/app/page.jsx',import.meta.url),'utf8');
+import {workspaceSource,componentSource} from './workspace-source.mjs';
+const page=workspaceSource();
 const layout=readFileSync(new URL('../web/app/layout.jsx',import.meta.url),'utf8');
 const style=readFileSync(new URL('../web/app/orders.css',import.meta.url),'utf8');
-const start=page.indexOf('function Orders(');
-const end=page.indexOf('\nfunction ',start+10);
-assert.ok(start>0&&end>start,'se debe conservar el componente Orders');
-const orders=page.slice(start,end);
+const orders=componentSource('Orders');
 
 test('listado de pedidos usa acordeones nativos cerrados de inicio',()=>{
  assert.match(orders,/<details className="record order-record ev-order-accordion" key=\{o.id\} name="evalia-orders" open=\{focusOrder===o.id\?true:undefined\} data-order-status=\{o.status\}>/);
@@ -54,12 +52,10 @@ test('estilos se aíslan del resto del panel y son responsive',()=>{
 test('entregas parciales desaparecen del listado, sin borrar lógica de base ni cierre total',()=>{
  assert.doesNotMatch(orders,/<DeliveryForm\b/);
  assert.doesNotMatch(orders,/Retiradas físicas|Prendas entregadas|entregas parciales/i);
- assert.match(page,/function DeliveryForm\(/); // preserva compatibilidad, aunque no se invoca desde Pedidos
- assert.match(page,/onDeliver=\{deliver\}/); // el backend autorizado no se modifica
+ // Limpieza dic-2026: el formulario de retiro parcial y su cableado no se usaban; la función de base no cambia.
+ assert.doesNotMatch(page,/function DeliveryForm\(|onDeliver|recordDelivery/);
  assert.match(orders,/<OrderQuickActions\b/);
- const quickStart=page.indexOf('function OrderQuickActions(');
- const quickEnd=page.indexOf('\nfunction ',quickStart+10);
- const quick=page.slice(quickStart,quickEnd);
+ const quick=componentSource('OrderQuickActions');
  assert.match(quick,/onQuick\(\{orderId:order.id,action/);
  assert.match(quick,/run\('pay_deliver'\)/);
  assert.match(quick,/run\('deliver'\)/);

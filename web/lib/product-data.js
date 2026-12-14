@@ -29,11 +29,6 @@ export const normalizeName=value=>String(value??'').trim().replace(/\s+/g,' ');
 export const normalizeSize=value=>normalizeName(value).toUpperCase();
 export const normalizePrice=value=>String(value??'').trim().replace(',','.');
 export const productSizes=models=>[...new Set(['M','XL','2XL',...models.map(m=>normalizeSize(m.size_label)).filter(Boolean)])];
-export function suggestions(models,size){
- const same=models.filter(m=>normalizeSize(m.size_label)===normalizeSize(size)),names=[...new Set([...same,...models].map(m=>m.name))].filter(Boolean);
- const prices=[...new Set(same.map(m=>normalizePrice(m.price_dozen_bs)))].filter(Boolean).slice(0,5);
- return {names,prices};
-}
 // Duplicado: mismo nombre (sin distinguir tildes ni mayúsculas: «Clasico» = «Clásico») y misma talla.
 export function matchingModels(models,name,size,exclude){
  const key=searchKey(name);

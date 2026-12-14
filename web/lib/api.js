@@ -31,7 +31,6 @@ export async function loadOrderById(id,signal){const result=await loadOrderPage(
 export async function saveColor({id=null,name,hex,active=true,expected=null,requestId}){
  return unwrap(await client().rpc('save_evalia_color',{p_id:id,p_name:name,p_hex:hex,p_active:active,p_expected:expected,p_request_id:requestId}),'Guardar color');
 }
-export async function createColor(name,hex,requestId){return saveColor({name,hex,requestId});}
 export async function editProduct({modelId,name,size,price,colorIds,imagePath,expectedUpdatedAt,requestId}){
  return unwrap(await client().rpc('edit_evalia_product',{p_model_id:modelId,p_name:name,p_size:size,p_price:price,p_colors:colorIds,p_image_path:imagePath,p_expected:expectedUpdatedAt,p_request_id:requestId}),'Editar producto');
 }
@@ -100,21 +99,11 @@ export async function generateMissingThumbnails(models){
   }
   return {done,failed};
 }
-export async function removePhoto(path){
-  if(path)unwrap(await client().storage.from('evalia-models').remove([path]),'Eliminar carga temporal');
-}
 export async function createModel({name,size,price,colorIds,stockDocenas,imagePath,requestId}){
   return unwrap(await client().rpc('create_evalia_model',{
     p_name:name,p_size:size,p_price:price,p_color_ids:colorIds,
     p_initial_units:stockDocenas*12,p_request_id:requestId,p_image_path:imagePath
   }),'Registrar modelo');
-}
-/** Cambio de precio/foto solo para futuras ventas; cada actualización queda auditada. */
-export async function updateModel({modelId,price,imagePath=null,expectedUpdatedAt,requestId}){
- return unwrap(await client().rpc('update_evalia_model',{
-  p_model_id:modelId,p_price:price,p_new_image_path:imagePath,
-  p_expected_updated_at:expectedUpdatedAt,p_request_id:requestId
- }),'Actualizar modelo');
 }
 export async function archiveModel(model){
  return unwrap(await client().rpc('archive_evalia_model',{p_model_id:model.id,p_expected_updated_at:model.updated_at}),'Inhabilitar producto');
@@ -204,11 +193,6 @@ export async function quickCheckout({orderId,action,requestId,note=null,moneyRec
   p_order_id:orderId,p_action:action,p_request_id:requestId,p_note:note||null,
   p_money_received:moneyReceived,p_goods_delivered:goodsDelivered
  }),'Registrar cobro/entrega express');
-}
-export async function recordDelivery({orderId,lines,requestId}){
- return unwrap(await client().rpc('record_evalia_delivery',{
-  p_order_id:orderId,p_lines:lines,p_request_id:requestId
- }),'Registrar retiro real');
 }
 export async function completeOrder({orderId,requestId}){
  return unwrap(await client().rpc('complete_evalia_order',{

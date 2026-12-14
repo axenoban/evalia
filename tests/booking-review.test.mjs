@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {emptyBooking,findBookingCustomers,recentBookingCustomers,reviewBooking,repeatBooking,hasBookingDraft} from '../web/lib/booking-review.js';
+import {workspaceSource,componentSource} from './workspace-source.mjs';
 const colors=Array.from({length:7},(_,i)=>({id:'c'+i,is_active:true}));
 const models=[{id:'m',name:'Solera',is_active:true,price_dozen_bs:'380.00',colorIds:colors.map(c=>c.id)}];
 const stock={m:{available:48,blocked:false}};
@@ -33,8 +34,8 @@ test('repeat order only creates draft, uses current price and preserves unavaila
  assert.equal(hasBookingDraft(draft),true);assert.equal(hasBookingDraft(emptyBooking()),false);
 });
 test('new booking retains confirmed IDs, frozen retries, session-only state and explicit confirmation',()=>{
- const page=readFileSync(new URL('../web/app/page.jsx',import.meta.url),'utf8');
- const form=page.slice(page.indexOf('function BookingPanel('),page.indexOf('function LineComposition('));
+ const page=workspaceSource();
+ const form=componentSource('BookingPanel');
  assert.match(form,/onCreateClient\(payload,true\)/);assert.match(form,/id:result.id/);
  assert.match(form,/if\(attempt\)\{await onOrder\(attempt\);return;\}/);
  assert.match(form,/if\(!await ask\(\{severity:'normal',title:'Confirmar pedido'/);

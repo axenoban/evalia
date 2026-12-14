@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {workspaceSource,componentSource} from './workspace-source.mjs';
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
-const page=read('web/app/page.jsx'),controls=read('web/app/record-list-controls.jsx');
+const page=workspaceSource(),controls=read('web/app/record-list-controls.jsx');
 const css={orders:read('web/app/orders.css'),dashboard:read('web/app/dashboard.css'),globals:read('web/app/globals.css'),list:read('web/app/record-list-controls.css')};
-const section=name=>page.slice(page.indexOf('function '+name+'('),page.indexOf('\nfunction ',page.indexOf('function '+name+'(')+10));
+const section=name=>componentSource(name);
 
 test('B1: la barra de siguiente paso reutiliza las mismas condiciones y la confirmación crítica',()=>{
  const quick=section('OrderQuickActions'),orders=section('Orders');

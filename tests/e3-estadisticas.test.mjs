@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {statsRange,ordersCsv,csvFileName,barScale,boliviaStamp,MAX_STATS_DAYS} from '../web/lib/owner-stats.js';
+import {statsRange,barScale,boliviaStamp,MAX_STATS_DAYS} from '../web/lib/owner-stats.js';
+import {workspaceSource} from './workspace-source.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 
 test('periodos en días de Bolivia con límites semiabiertos y validación',()=>{
@@ -16,14 +17,7 @@ test('periodos en días de Bolivia con límites semiabiertos y validación',()=>
  assert.equal(statsRange('custom','2020-01-01','2026-11-01',now).valid,false);
  assert.equal(MAX_STATS_DAYS,1830);
 });
-test('CSV para Excel: BOM, separador ;, coma decimal, hora de Bolivia y sin inyección de fórmulas',()=>{
- const csv=ordersCsv([{reference:'abcd1234',confirmed_at:'2026-11-10T15:00:00Z',status:'active',customer:'=HYPERLINK("x")',whatsapp:'+59170000000',
-  fulfillment:'shipping',destination:'La Paz; zona "Sur"',model:'Blusa',size:'M',dozens:1,extra_units:6,units:18,price_dozen_bs:'381',subtotal_bs:'571.50'}]);
- assert.ok(csv.startsWith('﻿Pedido;Confirmado (Bolivia);'));
- const row=csv.split('\r\n')[1];
- assert.match(row,/^abcd1234;2026-11-10 11:00;Activo;/);
- assert.match(row,/;"'=HYPERLINK\(""x""\)";'\+59170000000;Envío;"La Paz; zona ""Sur""";Blusa;M;1;6;18;381,00;571,50$/);
- assert.equal(csvFileName({from:'2026-11-01',to:'2026-11-27'}),'evalia-pedidos_2026-11-01_2026-11-27.csv');
+test('hora de Bolivia para el libro Excel',()=>{
  assert.equal(boliviaStamp('2026-11-28T03:59:00Z'),'2026-11-27 23:59');
 });
 test('escala de barras de una serie sin dividir por cero',()=>{
@@ -38,7 +32,7 @@ test('E3 solo propietario: servidor, menú y ruta; lectura sin escrituras',()=>{
  assert.doesNotMatch(sql,/\b(insert into|update public|delete from)\b/i);
  assert.match(sql,/o\.status in \('active','completed'\)/);
  assert.match(sql,/p\.status='approved' and p\.approved_at>=p_from/);
- const page=read('web/app/page.jsx');
+ const page=workspaceSource();
  assert.match(page,/tab==='stats'\?\(owner\?<OwnerStats\/>:/);
  const ui=read('web/app/owner-stats.jsx');
  // Decisión del propietario (28-11-2026): ventas físicas registradas en stock, estimadas a precio lista.

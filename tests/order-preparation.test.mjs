@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {workspaceSource} from './workspace-source.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('preparación rápida por talla sin abrir acordeón y solo para pedidos activos',()=>{
- const page=read('web/app/page.jsx');
+ const page=workspaceSource();
  // 13-12-2026: un botón por grupo de tallas (M y XL/2XL los preparan personas distintas).
  assert.match(page,/o.status==='active'&&!o.archived_at&&prepGroups.length\?<span className="ev-preparation-groups"/);
  assert.match(page,/className="ev-preparation-toggle" data-prepared=\{done\}/);

@@ -29,23 +29,6 @@ export function quantityBreakdown(quantity) {
   if(rest%6) parts.push((rest%6)+' '+(rest%6===1?'prenda':'prendas'));
   return parts.join(' + ');
 }
-export function checkedLines(models, quantities, stock) {
-  const lines=[];
-  for (const m of models) {
-    const raw=String(quantities[m.id]??'0').trim();
-    if(!/^\d+$/.test(raw)) throw new Error('Cantidad inválida en '+m.name+'.');
-    const qty=Number(raw);
-    if(!Number.isSafeInteger(qty)) throw new Error('Cantidad fuera de rango en '+m.name+'.');
-    if(qty===0) continue;
-    if(qty<6) throw new Error('Mínimo 6 unidades para '+m.name+'.');
-    const available=Number(stock[m.id]?.available??0);
-    if(stock[m.id]?.blocked) throw new Error('Modelo bloqueado: '+m.name+'.');
-    if(qty>available) throw new Error('No hay suficientes prendas disponibles de '+m.name+'.');
-    lines.push({modelId:m.id,quantity:qty});
-  }
-  if(!lines.length) throw new Error('Selecciona al menos un modelo.');
-  return lines;
-}
 export function inventoryTotals(stock) {
   const all=Object.values(stock);
   return all.reduce((o,s)=>({published:o.published+Number(s.on_hand??0),reserved:o.reserved+Number(s.reserved??0),pending:o.pending+Number(s.pending_delivery??0),available:o.available+Number(s.available??0)}),{published:0,reserved:0,pending:0,available:0});

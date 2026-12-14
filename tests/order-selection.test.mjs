@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {canAddModelToOrder,initialModelPortion} from '../web/lib/order-selection.js';
+import {workspaceSource,componentSource} from './workspace-source.mjs';
 
 test('Modelo con una docena se añade y despliega su editor en el pedido',()=>{
  assert.equal(canAddModelToOrder({available:12,blocked:false},0),true);
@@ -18,10 +19,8 @@ test('Inventario bloqueado o insuficiente no habilita selección',()=>{
  assert.throws(()=>initialModelPortion({available:0,blocked:false},13),/necesita una docena/);
 });
 test('Selector completo no contiene sombreado local de stock ni botón anidado',()=>{
- const page=readFileSync(new URL('../web/app/page.jsx',import.meta.url),'utf8');
- const from=page.indexOf('function BookingPanel('),to=page.indexOf('function LineComposition(',from);
- assert.ok(from>0&&to>from);
- const booking=page.slice(from,to);
+ const page=workspaceSource();
+ const booking=componentSource('BookingPanel');
  assert.doesNotMatch(booking,/const stock\s*=\s*stock\[/);
  assert.match(booking,/initialModelPortion\(stock\[model.id\],activeColors\)/);
  assert.match(booking,/<article key=\{m.id\} className="ev-picker-card">/);

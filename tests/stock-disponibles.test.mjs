@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {stockProjection} from '../web/lib/product-data.js';
+import {workspaceSource} from './workspace-source.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 
 // Decisión del propietario (28-11-2026): se cuentan las prendas libres que quedan; lo que falta se vendió en físico.
@@ -33,7 +34,7 @@ test('venta física, añadir y corregir error de carga',()=>{
  assert.equal(stockProjection({...after,blocked:true},'set_available','5','units').valid,true);
 });
 test('interfaz y servidor: operaciones, confirmación y cálculo bajo bloqueo',()=>{
- const page=read('web/app/page.jsx');
+ const page=workspaceSource();
  assert.match(page,/\['set_available','= Registrar disponibles'\],\['correct_published','✎ Corregir error de carga'\]/);
  assert.match(page,/<small>Publicadas<\/small><b>\{rup\(stock\.published\?\?stock\.on_hand\)\}<\/b><\/div><div><small>Vendidas<\/small>/);
  assert.match(page,/operation==='correct_published'&&!await ask\(/);

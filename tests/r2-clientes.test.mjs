@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {validateClientOrder,lineProblem,expectedPrice,clientOrderError,CLIENT_COOKIE_MAX_AGE} from '../web/lib/client-order.js';
+import {workspaceSource} from './workspace-source.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const line=(over={})=>({modelId:id(1),dozens:1,extraColorIds:[],expectedPrice:'380.00',...over});
@@ -66,7 +67,7 @@ test('regresión: «Sin docena» con pocos colores no rompe la página (subtotal
  assert.match(read('web/app/catalogo/store-error.jsx'),/onClick=\{\(\)=>reset\(\)\}>Reintentar/);
 });
 test('panel: compartir catálogo público y estado del enlace visible por cliente',()=>{
- const page=read('web/app/page.jsx');
+ const page=workspaceSource();
  assert.match(page,/window\.location\.origin\+'\/catalogo'/);
  assert.match(page,/'https:\/\/wa\.me\/\?text='\+encodeURIComponent\(message\)/);
  assert.match(page,/<CatalogShare onOpenCustomers=\{canManage\?/);
@@ -78,7 +79,7 @@ test('etiqueta «Pedido del cliente»: origen leído por página y visible en el
  const loader=read('web/lib/order-page.js');
  assert.match(loader,/rowsByIds\(db,'client_order_requests','order_id','order_id',ids,\['order_id'\],signal\)/);
  assert.match(loader,/clientOrder:fromClient\.has\(o\.id\)/);
- assert.match(read('web/app/page.jsx'),/\{o\.clientOrder&&<span className="ev-client-origin"[^>]*>📱 Pedido del cliente<\/span>\}/);
+ assert.match(workspaceSource(),/\{o\.clientOrder&&<span className="ev-client-origin"[^>]*>📱 Pedido del cliente<\/span>\}/);
  // RLS: solo el personal puede leer el origen (migración R2).
  assert.match(read('supabase/migrations/20261128160000_r2_clientes_catalogo.sql'),/create policy staff_read on public\.client_order_requests for select to authenticated using \(\(select public\.is_evalia_staff\(\)\)\)/);
 });

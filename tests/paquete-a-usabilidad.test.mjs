@@ -4,9 +4,10 @@ import {readFileSync} from 'node:fs';
 import {searchKey,matchesSearch} from '../web/lib/search-text.js';
 import {findBookingCustomers} from '../web/lib/booking-review.js';
 import {productPriceOptions,PRICE_OPTION_LIMIT} from '../web/lib/product-data.js';
+import {workspaceSource,componentSource} from './workspace-source.mjs';
 
-const page=readFileSync(new URL('../web/app/page.jsx',import.meta.url),'utf8');
-const section=name=>page.slice(page.indexOf('function '+name+'('),page.indexOf('\nfunction ',page.indexOf('function '+name+'(')+10));
+const page=workspaceSource();
+const section=name=>componentSource(name);
 
 test('búsqueda tolerante a tildes, mayúsculas y espacios sin alterar el texto original',()=>{
  assert.equal(searchKey('  José   MARÍA '),'jose maria');
@@ -51,11 +52,8 @@ test('aprobar o rechazar un pago exige confirmación con cliente e importe; obse
  assert.doesNotMatch(review,/>\{p\.status\}</);
 });
 test('formularios explican por qué no avanzan en vez de ignorar el envío',()=>{
- const payment=section('PaymentForm'),delivery=section('DeliveryForm');
+ const payment=section('PaymentForm');
  assert.match(payment,/setFormError\('Escribe un importe mayor a cero/);
- assert.match(delivery,/puedes registrar como máximo/);
- assert.match(delivery,/Indica al menos una prenda retirada/);
- assert.doesNotMatch(delivery,/if\(!selected\.length\)return;/);
  assert.match(section('ReactivateForm'),/Reintentar limpieza/);
  assert.match(section('ModelForm'),/Sin cambios por guardar/);
 });

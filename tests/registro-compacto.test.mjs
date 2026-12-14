@@ -3,14 +3,12 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {canAddModelToOrder,initialModelPortion} from '../web/lib/order-selection.js';
 import {checkedPortions} from '../web/lib/domain.js';
+import {workspaceSource,componentSource} from './workspace-source.mjs';
 
-const page=readFileSync(new URL('../web/app/page.jsx',import.meta.url),'utf8');
+const page=workspaceSource();
 const style=readFileSync(new URL('../web/app/booking.css',import.meta.url),'utf8');
-const portionStart=page.indexOf('function PortionEditor(');
-const portionEnd=page.indexOf('\nfunction ',portionStart+10);
-assert.ok(portionStart>0&&portionEnd>portionStart,'PortionEditor debe existir en el módulo');
-const portion=page.slice(portionStart,portionEnd);
-const register=page.slice(page.indexOf('function BookingPanel('),page.indexOf('function LineComposition('));
+const portion=componentSource('PortionEditor');
+const register=componentSource('BookingPanel');
 
 test('el progreso compacto informa etapa actual sin ocultar las secciones del registro',()=>{
  assert.match(register,/order-progress ev-order-progress/);
@@ -62,7 +60,7 @@ test('confirmación y validaciones de envío continúan conectadas',()=>{
  assert.match(register,/disabled=\{busy\|\|\(!attempt&&!ready\)\}/);
  assert.match(register,/<DeliveryMethodChoices label="Modalidad" method=\{method\} busy=\{locked\} onChange=\{value=>change\(\{method:value,destination:value==='shipping'\?destination:''\}\)\}\/>/);
  assert.match(register,/const ready=clientReady&&productsReady&&deliveryReady/);
- const choices=page.slice(page.indexOf('function DeliveryMethodChoices('),page.indexOf('function DestinationShortcut('));
+ const choices=componentSource('DeliveryMethodChoices');
  assert.match(choices,/\['pickup','Retiro local'\],\['shipping','Envío nacional \/ interdepartamental'\]/);
  assert.match(choices,/aria-pressed=\{method===value\}/);
  assert.match(choices,/disabled=\{busy\} onClick=\{\(\)=>onChange\(value\)\}/);

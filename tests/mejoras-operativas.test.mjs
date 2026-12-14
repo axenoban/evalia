@@ -6,6 +6,7 @@ import {sizeGroup,preparationGroups,isGroupPrepared} from '../web/lib/order-prep
 import {composeModelName,splitModelName,stripSizeSuffix,baseNameOptions,usedDetails,matchingModels} from '../web/lib/product-data.js';
 import {newClientSeed} from '../web/lib/booking-review.js';
 import {alertItems} from '../web/lib/customer-insights.js';
+import {workspaceSource} from './workspace-source.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const now=Date.parse('2026-12-13T20:00:00Z');
 
@@ -36,7 +37,7 @@ test('el resumen oculta los agotados',()=>{
  assert.equal(hasAvailableStock(m,{available:0}),false);
  assert.equal(hasAvailableStock(m,undefined),false);
  assert.equal(hasAvailableStock({is_active:false},{available:5}),false);
- const page=read('web/app/page.jsx');
+ const page=workspaceSource();
  assert.match(page,/const sellableModels=activeModels\.filter\(m=>hasAvailableStock\(m,data\.stock\[m\.id\]\)\);/);
  assert.match(page,/Todos los modelos están agotados/);
 });
@@ -73,7 +74,7 @@ test('nombre del modelo: base + detalle, sin talla dentro del nombre',()=>{
  assert.deepEqual(baseNameOptions(models),['Clásico','Manga']);
  assert.deepEqual(usedDetails(models,'clasico','m'),['brillo']);
  assert.deepEqual(matchingModels(models,'CLASICO · Brillo','M').map(m=>m.id),[3],'duplicado sin distinguir tildes ni mayúsculas');
- const page=read('web/app/page.jsx');
+ const page=workspaceSource();
  assert.match(page,/const name=model&&!nameTouched\?original\.name:composeModelName\(base,detail\);/);
  assert.match(page,/Detalle que lo distingue \(opcional\)/);
 });
@@ -82,7 +83,7 @@ test('cliente nuevo visible primero y con lo escrito en el buscador',()=>{
  assert.deepEqual(newClientSeed('Doña Rosa'),{name:'Doña Rosa',phone:''});
  assert.deepEqual(newClientSeed('+591 7123 4567'),{name:'',phone:'+591 7123 4567'});
  assert.deepEqual(newClientSeed('  '),{name:'',phone:''});
- const page=read('web/app/page.jsx');
+ const page=workspaceSource();
  const main=page.indexOf('ev-new-client-main'),search=page.indexOf('id="ev-client-search"');
  assert.ok(main>0&&main<search,'el botón «Cliente nuevo» va antes del buscador');
  assert.match(page,/Registrar «\{customerSearch\.trim\(\)\.slice\(0,40\)\}» como cliente nuevo/);

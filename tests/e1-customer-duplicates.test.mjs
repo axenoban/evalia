@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {normalizedWhatsApp,matchingCustomers} from '../web/lib/customer-duplicates.js';
+import {workspaceSource,componentSource} from './workspace-source.mjs';
 test('normaliza formato y prefijo boliviano sin truncar otros números',()=>{
  for(const n of ['70000109','+591 7000-0109','00591 70000109'])assert.equal(normalizedWhatsApp(n),'70000109');
  assert.equal(normalizedWhatsApp('+55 70000109'),'5570000109');
@@ -13,15 +14,15 @@ test('no confunde ficha propia ni teléfonos sin dígitos',()=>{
  assert.deepEqual(matchingCustomers(clients,'x'),[]);
 });
 test('alta conserva request en reintento y exige confirmación de coincidencia',()=>{
- const page=readFileSync(new URL('../web/app/page.jsx',import.meta.url),'utf8');
- const form=page.slice(page.indexOf('function ClientForm('),page.indexOf('function DashboardProductCard('));
+ const page=workspaceSource();
+ const form=componentSource('ClientForm');
  assert.match(form,/if\(!requestId\.current\)requestId\.current=uuid\(\)/);
  assert.match(form,/confirmDuplicate:duplicateConfirmed/);
  assert.match(form,/ok\?\.state==='duplicate'/);
  assert.match(form,/if\(ok===true\)/);
 });
 test('edición de foto no elimina carga con resultado incierto',()=>{
- const page=readFileSync(new URL('../web/app/page.jsx',import.meta.url),'utf8');
+ const page=workspaceSource();
  const edit=page.slice(page.indexOf('async function saveModelEdit('),page.indexOf('async function archiveProduct('));
  assert.match(edit,/uploadPhoto\(params\.photo,params\.requestId\)/);
  assert.doesNotMatch(edit,/removePhoto/);

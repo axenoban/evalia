@@ -1,4 +1,4 @@
-// E3: periodos de estadísticas en días de Bolivia y exportación CSV segura para Excel.
+// E3: periodos de estadísticas en días de Bolivia y hora de Bolivia para el libro Excel.
 // Las cifras las calcula el servidor (get_evalia_owner_stats); aquí solo se arman rangos y archivos.
 import {boliviaDay,validDay} from './record-date-filters.js';
 import {dateBounds} from './order-page.js';
@@ -24,39 +24,10 @@ export function statsRange(preset='month',from='',to='',now=new Date()){
  return {...range,valid:true,lower,upper,days};
 }
 
-const COLUMNS=[['reference','Pedido'],['confirmed_at','Confirmado (Bolivia)'],['status','Estado'],['customer','Cliente'],['whatsapp','WhatsApp'],
- ['fulfillment','Entrega'],['destination','Destino'],['model','Modelo'],['size','Talla'],['dozens','Docenas'],['extra_units','Unidades adicionales'],
- ['units','Prendas'],['price_dozen_bs','Precio docena (Bs)'],['subtotal_bs','Subtotal (Bs)']];
-const STATUS={active:'Activo',completed:'Completado'};
-const FULFILLMENT={pickup:'Retiro',shipping:'Envío',legacy:'Sin clasificar'};
 const stamp=new Intl.DateTimeFormat('en-CA',{timeZone:'America/La_Paz',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
 export function boliviaStamp(value){
  const d=new Date(value);if(!Number.isFinite(d.getTime()))return '';
  const p=Object.fromEntries(stamp.formatToParts(d).map(x=>[x.type,x.value]));
  return p.year+'-'+p.month+'-'+p.day+' '+(p.hour==='24'?'00':p.hour)+':'+p.minute;
 }
-// Evita inyección de fórmulas al abrir en Excel: texto que empieza con = + - @ o control se antepone con '.
-function safeText(value){
- const text=String(value??'');
- return /^[=+\-@\t\r]/.test(text)?"'"+text:text;
-}
-function cell(value){
- const text=String(value);
- return /[;"\n\r]/.test(text)?'"'+text.replace(/"/g,'""')+'"':text;
-}
-const decimal=value=>{const n=Number(value);return Number.isFinite(n)?n.toFixed(2).replace('.',','):'';};
-export function ordersCsv(rows){
- const lines=[COLUMNS.map(([,label])=>label).join(';')];
- for(const r of rows){
-  const values={...r,confirmed_at:boliviaStamp(r.confirmed_at),status:STATUS[r.status]??r.status,fulfillment:FULFILLMENT[r.fulfillment]??r.fulfillment,
-   price_dozen_bs:decimal(r.price_dozen_bs),subtotal_bs:decimal(r.subtotal_bs)};
-  lines.push(COLUMNS.map(([key])=>{
-   const v=values[key];
-   return cell(typeof v==='number'||key==='price_dozen_bs'||key==='subtotal_bs'||key==='confirmed_at'?String(v??''):safeText(v));
-  }).join(';'));
- }
- // BOM para que Excel reconozca UTF-8 (tildes y ñ); separador ; y coma decimal (configuración regional de Bolivia).
- return '﻿'+lines.join('\r\n')+'\r\n';
-}
-export const csvFileName=range=>'evalia-pedidos_'+range.from+'_'+range.to+'.csv';
 export function barScale(values){const max=Math.max(0,...values.map(v=>Number(v)||0));return v=>max>0?Math.max(0,(Number(v)||0)/max):0;}

@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {normalizeName,normalizeSize,normalizePrice,productSizes,suggestions,matchingModels,stockProjection,equivalentProduct,loadStockBatches,loadModelPhotos,productPriceOptions,QUICK_DOZENS,paymentAmountOptions} from '../web/lib/product-data.js';
+import {normalizeName,normalizeSize,normalizePrice,productSizes,matchingModels,stockProjection,equivalentProduct,loadStockBatches,loadModelPhotos,productPriceOptions,QUICK_DOZENS,paymentAmountOptions} from '../web/lib/product-data.js';
+import {workspaceSource,componentSource,componentsSource} from './workspace-source.mjs';
 const models=[{id:'a',name:'Blusa Princesa',size_label:'M',price_dozen_bs:'380.00',colorIds:['r','b'],is_active:true,image_path:'models/a.jpg'},{id:'b',name:'Blusa XL',size_label:'xl',price_dozen_bs:420,is_active:true,image_path:'models/b.jpg'},{id:'c',name:'Otro',size_label:'3XL',price_dozen_bs:450,is_active:false,image_path:'models/c.jpg'}];
 test('reusable sizes and suggestions respect free price entry and normalized duplicate names',()=>{
  assert.deepEqual(productSizes(models),['M','XL','2XL','3XL']);
  assert.equal(normalizeName('  Blusa   Princesa  '),'Blusa Princesa');
  assert.equal(normalizeSize(' xl '),'XL');assert.equal(normalizePrice(' 380,50 '),'380.50');
- assert.deepEqual(suggestions(models,'m').prices,['380.00']);
  assert.deepEqual(matchingModels(models,' blusa  princesa ','m').map(x=>x.id),['a']);
  assert.deepEqual(matchingModels(models,'Blusa Princesa','M','a'),[]);
  assert.equal(equivalentProduct(models[0],{name:'Blusa Princesa',size:'M',price:'380,0',colorIds:['b','r']}),true);
@@ -39,8 +39,8 @@ test('stock RPC batches and private image signatures use bounded groups without 
  assert.deepEqual(photos[2],['c',null,null,null]);
 });
 test('catalog has complete editor, archive view, pagination and reusable palette without color stock',()=>{
- const page=readFileSync(new URL('../web/app/page.jsx',import.meta.url),'utf8');
- const section=page.slice(page.indexOf('function StockEditor('),page.indexOf('function ClientEditForm('));
+ const page=workspaceSource();
+ const section=componentsSource('StockEditor','ProductHistory','ReactivateForm','ColorLibrary','ExpandableColorLibrary','ModelEditor','Catalog','QuickOptions','ModelForm');
  for(const phrase of ['Editar producto','Duplicar producto','Historial de cambios','Reactivar producto','Copiar paleta de modelo','Seleccionar todos','Registros','Talla única del modelo','Disponibilidad','Productos activos']){
   if(phrase==='Registros')continue;
   assert.ok(section.includes(phrase),phrase);
@@ -54,8 +54,7 @@ test('catalog has complete editor, archive view, pagination and reusable palette
  assert.doesNotMatch(section,/stockPorColor|color_stock/);
 });
 test('order display, print and WhatsApp prefer captured historical labels',()=>{
- for(const path of ['web/app/page.jsx','web/lib/order-print.js','web/lib/order-whatsapp.js']){
-  const content=readFileSync(new URL('../'+path,import.meta.url),'utf8');
+ for(const content of [workspaceSource(),...['web/lib/order-print.js','web/lib/order-whatsapp.js'].map(path=>readFileSync(new URL('../'+path,import.meta.url),'utf8'))]){
   assert.match(content,/model_name_snapshot/);assert.match(content,/size_label_snapshot/);assert.match(content,/extraColorsSnapshot/);
  }
 });
@@ -67,11 +66,11 @@ test('quick price options reuse historical prices across sizes, normalize equal 
  assert.deepEqual(QUICK_DOZENS,[1,2,3,4,5,6,7,8]);
 });
 test('mobile catalog puts quantity input on a full row, keeps quick selection and moves secondary filters below records',()=>{
- const page=readFileSync(new URL('../web/app/page.jsx',import.meta.url),'utf8');
+ const page=workspaceSource();
  const css=readFileSync(new URL('../web/app/product-catalog.css',import.meta.url),'utf8');
- const catalog=page.slice(page.indexOf('function Catalog('),page.indexOf('function QuickOptions('));
- const form=page.slice(page.indexOf('function ModelForm('),page.indexOf('function ClientEditForm('));
- const stock=page.slice(page.indexOf('function StockEditor('),page.indexOf('function ProductHistory('));
+ const catalog=componentSource('Catalog');
+ const form=componentSource('ModelForm');
+ const stock=componentSource('StockEditor');
  assert.ok(catalog.indexOf('page.items.map')<catalog.indexOf('<RecordListControls'));
  assert.ok(catalog.indexOf('<RecordListControls')<catalog.indexOf('<ListPager'));
  assert.match(catalog,/<ExpandableColorLibrary/);
@@ -101,8 +100,8 @@ test('desktop catalog retains vacant grid tracks and limits cards; mobile keeps 
  assert.match(css,/@media\(max-width:480px\)\{\.ev-compact-product-grid\{grid-template-columns:1fr\}/);
 });
 test('operational quick choices preserve stock, validation, explicit amounts and custom values',()=>{
- const page=readFileSync(new URL('../web/app/page.jsx',import.meta.url),'utf8');
- const portion=page.slice(page.indexOf('function PortionEditor('),page.indexOf('function OrderStepHeader('));
+ const page=workspaceSource();
+ const portion=componentSource('PortionEditor');
  assert.match(portion,/\[0,\.\.\.QUICK_DOZENS\]/);
  assert.match(portion,/disabled:n>0&&\(stock.blocked\|\|n>maximumDozens\)/);
  assert.match(portion,/max=\{Math.min\(maximumDozens,178956969\)\}/);
@@ -112,7 +111,7 @@ test('operational quick choices preserve stock, validation, explicit amounts and
  assert.equal((page.match(/<DeliveryMethodChoices label=/g)||[]).length,3);
  assert.match(page,/known=\{chosenCustomer\?\.shipping_destination\}/);
  assert.match(page,/known=\{customer\?\.shipping_destination\}/);
- const payment=page.slice(page.indexOf('function PaymentForm('),page.indexOf('function PaymentHistory('));
+ const payment=componentSource('PaymentForm');
  assert.match(payment,/paymentAmountOptions\(balance\)/);
  assert.match(payment,/useState\(''\)/);
  assert.match(payment,/customLabel="Otro importe"/);
