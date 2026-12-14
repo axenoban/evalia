@@ -1,5 +1,5 @@
 import {strToU8,zipSync} from 'fflate';
-import {boliviaStamp} from './owner-stats.js';
+import {boliviaStamp,excelSizeRows,excelSeriesRows} from './owner-stats.js';
 
 const NS='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const REL='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -39,7 +39,7 @@ export function excelWorkbook({stats,rows},range){
   if(sum!==Math.round(Number(stats.orders.amount)*100)||units!==Number(stats.orders.units))throw Error('El detalle y el resumen no coinciden. Vuelve a exportar.');
   const period=range.from+' al '+range.to+' · Hora de Bolivia';
   const summary=[
-    ['Pedidos confirmados',Number(stats.orders.count),'Por fecha de confirmación. Excluye anulados.'],
+    ['Pedidos confirmados',Number(stats.orders.count),'Por fecha de confirmación. Excluye anulados y pedidos archivados como registro de prueba.'],
     ['Prendas pedidas',units,'Docenas y unidades adicionales.'],
     ['Monto de pedidos',sum/100,'Valor histórico de las líneas de pedido.'],
     ['Cobros aprobados',Number(stats.payments.amount),'Por fecha de aprobación del pago.'],
@@ -52,9 +52,14 @@ export function excelWorkbook({stats,rows},range){
   const details=rows.map(r=>[r.reference,Date.parse(boliviaStamp(r.confirmed_at).replace(' ','T')+':00Z')/86400000+25569,
     r.customer,r.whatsapp,r.status==='completed'?'Completado':'Activo',({pickup:'Retiro',shipping:'Envío'})[r.fulfillment]||'Sin clasificar',
     r.destination,r.model,r.size,Number(r.dozens),Number(r.extra_units),Number(r.units),Number(r.price_dozen_bs),Number(r.subtotal_bs)]);
-  const names=['Resumen','Modelos','Detalle'];
+  // Por talla y por día: filas armadas en owner-stats.js (probadas sin generar el archivo).
+  const sizeFormats=[0,0,integer,integer,money,integer,money,integer,money];
+  const bucketName=stats.period?.bucket==='month'?'Mes':'Día';
+  const names=['Resumen','Por talla','Por '+bucketName.toLowerCase(),'Modelos','Detalle'];
   const sheets=[
     sheet('EVALIA · Informe comercial',period,['Indicador','Valor','Cómo leerlo'],[30,23,82],summary,i=>[0,[2,3,4,7].includes(i)?money:integer,0],false),
+    sheet('Ventas por talla',period+' · Pedidos confirmados y ventas físicas (estimadas a precio lista)',['Grupo','Talla','Pedidos','Prendas pedidas','Monto pedidos','Prendas físicas','Monto físico (est.)','Total prendas','Monto total'],[16,20,12,18,20,18,22,16,20],excelSizeRows(stats),sizeFormats,false),
+    sheet('Ventas por '+bucketName.toLowerCase(),period+' · Prendas por talla = pedidos + ventas físicas',[bucketName,'Pedidos','Monto confirmado','Cobros aprobados','Prendas M','Prendas XL · 2XL','Otras tallas','Prendas físicas'],[14,12,20,20,14,18,14,16],excelSeriesRows(stats),[0,integer,money,money,integer,integer,integer,integer]),
     sheet('Modelos más pedidos',period+' · Hasta 10 modelos por cantidad de prendas',['Modelo','Talla','Prendas','Monto pedido'],[42,18,18,25],stats.models.map(m=>[m.name,m.size,Number(m.units),Number(m.amount)]),[0,0,integer,money]),
     sheet('Detalle de pedidos',period+' · Una fila por modelo dentro del pedido',['Pedido','Confirmado (Bolivia)','Cliente','WhatsApp','Estado','Entrega','Destino','Modelo','Talla','Docenas','Sueltas','Prendas','Precio por docena','Subtotal'],[16,24,32,20,16,16,32,34,12,12,12,12,23,23],details,[0,date,0,0,0,0,0,0,0,integer,integer,integer,money,money])
   ];

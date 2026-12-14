@@ -62,7 +62,7 @@ select is((select (v->>'new_customers')::int from s),1,'new customers in period'
 select is((select count(*)::int from public.export_evalia_orders('2026-11-01T04:00:00Z','2026-12-01T04:00:00Z')),3,'export lists lines of confirmed orders in period');
 select is(jsonb_array_length(public.evalia_excel_report('2026-11-01T04:00:00Z','2026-12-01T04:00:00Z')->'rows'),3,'workbook snapshot includes every detail line');
 reset role;
-select ok(not has_function_privilege('anon','public.get_evalia_owner_stats(timestamptz,timestamptz)','EXECUTE')
+select ok(not has_function_privilege('anon','public.get_evalia_owner_stats(timestamptz,timestamptz,text)','EXECUTE')
  and not has_function_privilege('anon','public.export_evalia_orders(timestamptz,timestamptz)','EXECUTE'),'anon cannot execute E3 functions');
 select * from finish();
 rollback;

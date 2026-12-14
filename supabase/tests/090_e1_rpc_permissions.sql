@@ -1,13 +1,15 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
-select plan(226);
+select plan(230);
 -- Inventario cerrado: toda ampliación exige revisión explícita.
 create temporary table e1_expected(sig text primary key, authenticated boolean, service boolean);
 insert into e1_expected values
  ('public.adjust_model_inventory(uuid,text,integer,bigint,uuid)',true,false),
  ('public.archive_evalia_model(uuid,timestamp with time zone)',true,false),
  ('public.archive_evalia_order(uuid,text)',true,false),
+ -- Archivo de completados en un paso (14-12-2026): el cuerpo exige is_evalia_admin().
+ ('public.archive_evalia_completed_orders(timestamp with time zone,text)',true,false),
  ('public.can_manage_evalia_accounts()',true,false),
  ('public.client_evalia_order(text)',false,true),
  ('public.client_evalia_payment(text,numeric,text,uuid)',false,true),
@@ -53,7 +55,7 @@ insert into e1_expected values
  ('public.get_evalia_stock_batch(uuid[])',true,false),
  ('public.reactivate_evalia_product(uuid,integer,timestamp with time zone,uuid)',true,false),
  -- E3: lectura de estadísticas y exportación; el cuerpo exige is_evalia_owner() (propietario con MFA).
- ('public.get_evalia_owner_stats(timestamp with time zone,timestamp with time zone)',true,false),
+ ('public.get_evalia_owner_stats(timestamp with time zone,timestamp with time zone,text)',true,false),
  ('public.export_evalia_orders(timestamp with time zone,timestamp with time zone)',true,false),
  -- R1: roles. is_evalia_staff/get_evalia_my_role leen la propia sesión; register solo backend; cambio de rol solo propietario.
  ('public.is_evalia_staff()',true,false),
@@ -68,7 +70,7 @@ insert into e1_expected values
  ('public.client_evalia_customer_payment(text,uuid,numeric,text,uuid)',false,true),
  ('public.request_evalia_customer_link(text)',false,true),
  ('public.create_evalia_client_order(text,jsonb,uuid,text,text)',false,true);
-select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef),59,'Inventario de SECURITY DEFINER');
+select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef),60,'Inventario de SECURITY DEFINER');
 select is((select count(*)::integer from e1_expected e where to_regprocedure(e.sig) is null),0,'Todas las firmas existen');
 select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef and not coalesce(p.proconfig @> array['search_path=""'],false)),0,'Todas tienen search_path vacío');
 select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace cross join lateral aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a where n.nspname='public' and p.prosecdef and a.grantee=0 and a.privilege_type='EXECUTE'),0,'Ninguna concede EXECUTE a PUBLIC');
@@ -87,6 +89,7 @@ select is(public.get_evalia_my_role(),null,'Sin perfil no tiene rol');
 select throws_ok('select public.adjust_model_inventory(null::uuid,null::text,null::integer,null::bigint,null::uuid)','42501',null,'Sin perfil: adjust_model_inventory denegada');
 select throws_ok('select public.archive_evalia_model(null::uuid,null::timestamp with time zone)','42501',null,'Sin perfil: archive_evalia_model denegada');
 select throws_ok('select public.archive_evalia_order(null::uuid,null::text)','42501',null,'Sin perfil: archive_evalia_order denegada');
+select throws_ok('select public.archive_evalia_completed_orders(null::timestamptz,null::text)','42501',null,'Sin perfil: archive_evalia_completed_orders denegada');
 select throws_ok('select public.complete_evalia_order(null::uuid,null::uuid)','42501',null,'Sin perfil: complete_evalia_order denegada');
 select throws_ok('select public.confirm_evalia_reservation(null::uuid,null::uuid)','42501',null,'Sin perfil: confirm_evalia_reservation denegada');
 select throws_ok('select public.create_evalia_customer(null::text,null::text,null::text,null::text,null::uuid,null::boolean)','42501',null,'Sin perfil: create_evalia_customer denegada');
@@ -118,7 +121,7 @@ select throws_ok('select public.save_evalia_color(null::uuid,null::text,null::te
 select throws_ok('select public.edit_evalia_product(null::uuid,null::text,null::text,null::numeric,null::uuid[],null::text,null::timestamptz,null::uuid)','42501',null,'Sin perfil: edit_evalia_product denegada');
 select throws_ok('select public.get_evalia_stock_batch(null::uuid[])','42501',null,'Sin perfil: get_evalia_stock_batch denegada');
 select throws_ok('select public.reactivate_evalia_product(null::uuid,null::integer,null::timestamptz,null::uuid)','42501',null,'Sin perfil: reactivate_evalia_product denegada');
-select throws_ok('select public.get_evalia_owner_stats(null::timestamptz,null::timestamptz)','42501',null,'Sin perfil: get_evalia_owner_stats denegada');
+select throws_ok('select public.get_evalia_owner_stats(null::timestamptz,null::timestamptz,null::text)','42501',null,'Sin perfil: get_evalia_owner_stats denegada');
 select throws_ok('select * from public.export_evalia_orders(null::timestamptz,null::timestamptz)','42501',null,'Sin perfil: export_evalia_orders denegada');
 select throws_ok('select public.set_evalia_member_role(null::uuid,null::text)','42501',null,'Sin perfil: set_evalia_member_role denegada');
 select throws_ok('select public.issue_evalia_customer_link(null::uuid,null::text)','42501',null,'Sin perfil: issue_evalia_customer_link denegada');

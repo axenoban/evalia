@@ -301,8 +301,9 @@ export async function saveRealQr(file,verified,requestId,db=client()){
  }
 }
 // E3: estadísticas y exportación exclusivas del propietario; el servidor valida rol y MFA (is_evalia_owner).
-export async function loadOwnerStats(lower,upper){
-  return unwrap(await client().rpc('get_evalia_owner_stats',{p_from:lower,p_to:upper}),'Estadísticas');
+// sizeGroup: '' = todas las tallas, 'M' o 'XL' (XL·2XL·XXL); el servidor normaliza el grupo.
+export async function loadOwnerStats(lower,upper,sizeGroup=''){
+  return unwrap(await client().rpc('get_evalia_owner_stats',{p_from:lower,p_to:upper,...(sizeGroup?{p_size_group:sizeGroup}:{})}),'Estadísticas');
 }
 export async function exportOwnerOrders(lower,upper){
   return unwrap(await client().rpc('evalia_excel_report',{p_from:lower,p_to:upper}),'Exportación');
