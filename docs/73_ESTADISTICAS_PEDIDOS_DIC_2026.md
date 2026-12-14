@@ -44,3 +44,17 @@ Viajes en cadena (cada uno espera al anterior) para guardar un cambio en Pedidos
 - Pruebas:
   - Base: `supabase/tests/105_estadisticas_tallas_archivo.sql`.
   - Interfaz: `tests/estadisticas-tallas.test.mjs`, `tests/pedidos-preparar.test.mjs` y `tests/renombrar-modelos.test.mjs`.
+
+## Resultado en producción (`78a58fb`, 14-12-2026)
+
+- PR [axenoban/evalia#42](https://github.com/axenoban/evalia/pull/42): CI en verde (node, next, postgres con 34 archivos pgTAP).
+- QA: migración aplicada y ensayada como propietario (estadísticas por talla y archivo en un paso).
+- Respaldo previo: `evalia_respaldo_20261214_v17` (38 tablas, 2.313 filas, metadatos de Storage incluidos).
+- Ensayo en producción dentro de una transacción revertida: M (768) + XL·2XL (714) = 1.482 prendas del total; 8 pedidos de prueba excluidos.
+- Migraciones 38 → 39.
+- SECURITY DEFINER 60, ninguna ejecutable por `anon`.
+- `admin_read`: 31 → 20.
+- Conteos de datos sin cambios: 83 pedidos, 164 líneas, 48 clientes, 59 modelos, 66 avisos de pago, 144 movimientos de inventario.
+- Medición (mediana de 3): `/` LCP 0,98 s, CLS 0, 391 KB; `/catalogo` LCP 1,42 s, CLS 0, 480 KB.
+- Sin errores de ejecución en Vercel tras publicar.
+- Pendiente de decisión del propietario: los respaldos antiguos dentro de la base (`evalia_respaldo_20261128`, `_v12`, `_v13`, `_v14` y `_v15`, ≈ 2,7 MB en total) siguen guardados. No se borran sin autorización, porque borrarlos no se puede deshacer.
