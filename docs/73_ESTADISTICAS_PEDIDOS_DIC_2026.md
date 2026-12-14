@@ -1,0 +1,46 @@
+# Estadísticas por talla, pedidos y velocidad (14-12-2026)
+
+Paquete aprobado por el propietario el 14-12-2026. Solo incluye las mejoras que eligió; las demás (alertas de modelos sin movimiento, stock por talla, ventas por vendedor y las mejoras 2, 7 y 9 del análisis) quedaron fuera.
+
+## Qué cambió
+
+| Pedido | Implementación |
+| --- | --- |
+| Ventas por talla | Estadísticas tiene los filtros «Todas / M / XL · 2XL». La tabla «Ventas por talla» separa lo vendido en pedidos de las ventas físicas (feria/stock), muestra docenas, monto y peso de cada talla, y suma subtotales por grupo. El gráfico por día o mes cambia entre «Monto» y «Prendas por talla» (barras apiladas M · XL·2XL · otras). Excel suma la hoja «Por talla». |
+| Comparar con el periodo anterior | Cada indicador muestra «▲ +18 %», «▼ −25 %» o «igual» contra el periodo anterior equivalente: el mismo tramo del mes anterior, del año anterior, ayer, los 7 días anteriores o, en un rango propio, el mismo largo justo antes. El panel llama dos veces a la misma función (sin datos nuevos en la base). Pagos y saldo pendiente siempre cuentan todas las tallas, y el saldo pendiente no se compara porque es un dato del momento. |
+| Pruebas fuera de las cifras | Los pedidos archivados con el motivo «Registro de prueba o error» ya no cuentan en estadísticas ni en Excel. La cantidad excluida se informa debajo. |
+| Ambiente de pruebas (QA) | QA reanudado y al día con producción. |
+| Número de WhatsApp repetido | 68780744 quedó solo en el registro del propietario. 73395563 quedó en el registro más antiguo; el otro cliente queda sin número hasta que el propietario cargue el suyo. |
+| «Qué preparar» (prueba) | Arriba de Pedidos, una lista por talla (pestañas «Talla M» y «XL · 2XL») con docenas, prendas sueltas y colores de cada modelo que falta preparar, el detalle por pedido y «Copiar para WhatsApp». El propietario la pidió para verla funcionando y decidir si se queda. |
+| Filtros por estado | Chips con cantidad: Todos, Por preparar, Falta M, Falta XL · 2XL, Listos para entregar y Completados. |
+| Archivo separado | Archivados muestra por separado Completados, Anulados y Pruebas o errores; ya no se mezclan. En «Completados» un administrador puede archivar en un paso los completados de hace más de 7 días, más de 30 días o todos. Se saltan los que tienen un aviso de pago por revisar, con un máximo de 500 por vez. |
+| Nombres antiguos | Productos muestra «Ordenar nombres antiguos»: para cada modelo con un nombre sin el formato «Modelo base · detalle» sugiere uno (por ejemplo «Manga princesa · collar»), que se puede corregir antes de guardar fila por fila. No se puede renombrar un modelo con prendas reservadas o entregas pendientes, ni uno sin colores activos. Si el nombre ya existe en esa talla, se avisa. |
+| Velocidad | Ver la sección siguiente. |
+| Limpieza y calidad de código | `page.jsx` pasó de 2.169 a unas 500 líneas (queda como orquestador). Cada sección tiene su módulo (`dashboard-panel`, `orders-panel`, `clients-panel`, `catalog-panel`, `payments-panel`, `booking-panel`, `ui-common`…), y se retiró el código sin uso. En la base se retiraron 11 políticas de lectura duplicadas (`admin_read`): `staff_read` ya incluye a los administradores, así que nadie gana ni pierde acceso. |
+
+## Velocidad de carga y de guardado
+
+Viajes en cadena (cada uno espera al anterior) para guardar un cambio en Pedidos:
+
+| Etapa | Antes | Ahora |
+| --- | --- | --- |
+| Escritura | 1 | 1 |
+| Verificar identidad, autorización y rol | 3 | 2 (el rol va junto con la autorización) |
+| Espacio de trabajo | 2 | 1 + lo que depende de modelos o pedidos arranca apenas llegan |
+| Página de pedidos | 5 | 3 |
+| **Total aproximado** | **≈ 11** | **≈ 6** |
+
+- **Contrato D9 intacto:** se sigue verificando la identidad y la autorización antes de leer el espacio de trabajo. La prueba `tests/d9-access-security.test.mjs` lo exige.
+- **Fotos:** las URLs firmadas hace menos de 45 min (la firma dura 60) se reutilizan también en la lectura completa; solo se firman las fotos nuevas.
+- **Lotes:** el inventario y la firma de fotos se piden en lotes de 100 en paralelo; antes iban uno tras otro.
+
+## Base de datos
+
+- Migración: `supabase/migrations/20261214120000_estadisticas_tallas_archivo.sql`.
+  - `get_evalia_owner_stats(desde, hasta, grupo_talla opcional)`: agrega tallas, ventas físicas por modelo y talla, y prendas por grupo en la serie.
+  - `export_evalia_orders`: excluye pruebas.
+  - Nueva `archive_evalia_completed_orders(antes_de, motivo)`: solo administradores, motivo obligatorio, revoca enlaces y no toca dinero, entregas ni stock.
+  - Funciones SECURITY DEFINER: 60.
+- Pruebas:
+  - Base: `supabase/tests/105_estadisticas_tallas_archivo.sql`.
+  - Interfaz: `tests/estadisticas-tallas.test.mjs`, `tests/pedidos-preparar.test.mjs` y `tests/renombrar-modelos.test.mjs`.
