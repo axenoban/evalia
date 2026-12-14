@@ -1,24 +1,22 @@
 import {thumbPathFor} from './photo-optimize.js';
 import {searchKey} from './search-text.js';
+// Lotes de 100 en paralelo (pocos: uno por cada 100 modelos); el orden del resultado se conserva.
+const batchesOf=(items,size=100)=>Array.from({length:Math.ceil(items.length/size)},(_,i)=>items.slice(i*size,i*size+size));
 export async function loadStockBatches(db,models){
- const entries=[];
- for(let offset=0;offset<models.length;offset+=100){
-  const ids=models.slice(offset,offset+100).map(m=>m.id);
+ const batches=await Promise.all(batchesOf(models.map(m=>m.id)).map(async ids=>{
   const {data,error}=await db.rpc('get_evalia_stock_batch',{p_ids:ids});
   if(error)throw Error('Inventario: '+error.message);
-  for(const id of ids){if(!data?.[id])throw Error('Inventario incompleto');entries.push([id,data[id]]);}
- }
- return entries;
+  return ids.map(id=>{if(!data?.[id])throw Error('Inventario incompleto');return [id,data[id]];});
+ }));
+ return batches.flat();
 }
 // Firma foto completa y miniatura (thumbs/) en el mismo lote. Entrada: [id, url para tarjetas, foto completa, miniatura].
 // Sin miniatura, las tarjetas usan la foto completa.
 export async function loadModelPhotos(db,models){
  const photos=new Map(),originals=[...new Set(models.filter(m=>m.is_active&&m.image_path).map(m=>m.image_path))];
  const paths=[...originals,...originals.map(thumbPathFor).filter(Boolean)];
- for(let offset=0;offset<paths.length;offset+=100){
-  const {data,error}=await db.storage.from('evalia-models').createSignedUrls(paths.slice(offset,offset+100),3600);
-  if(!error)for(const row of data??[])if(row.path&&!row.error&&row.signedUrl)photos.set(row.path,row.signedUrl);
- }
+ const signed=await Promise.all(batchesOf(paths).map(batch=>db.storage.from('evalia-models').createSignedUrls(batch,3600)));
+ for(const {data,error} of signed)if(!error)for(const row of data??[])if(row.path&&!row.error&&row.signedUrl)photos.set(row.path,row.signedUrl);
  return models.map(m=>{
   if(!m.is_active)return [m.id,null,null,null];
   const full=photos.get(m.image_path)??null,thumb=photos.get(thumbPathFor(m.image_path))??null;

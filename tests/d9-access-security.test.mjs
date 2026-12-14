@@ -24,8 +24,11 @@ test('persistencia nativa de Supabase y ausencia de sesión no se presentan como
 });
 test('refrescar exige misma identidad y autorización antes de consultar el espacio',()=>{
  assert.ok(refresh.indexOf('await authUser()')>=0);
- assert.ok(refresh.indexOf('await adminAllowed()')>refresh.indexOf('await authUser()'));
- assert.ok(refresh.indexOf('await loadWorkspace()')>refresh.indexOf('if(!permitted)'));
+ assert.ok(refresh.indexOf('adminAllowed()')>refresh.indexOf('await authUser()'));
+ // 14-12-2026: el rol se pide junto con la autorización; ninguna lectura del espacio antes de confirmar el acceso.
+ assert.ok(refresh.indexOf('await loadWorkspace(previous)')>refresh.indexOf('if(!permitted)'));
+ assert.ok(refresh.indexOf('loadWorkspaceLight(previous)')>refresh.indexOf('if(!permitted)'));
+ assert.ok(refresh.indexOf("get_evalia_my_role")>refresh.indexOf('await authUser()'));
  // Modo bloqueante: cancela confirmaciones y numera la verificación; segundo plano conserva la ventana abierta.
  assert.match(refresh,/if\(generation===refreshGeneration\.current\)\{\s*if\(!background\)cancelConfirmation\(\);/);
  assert.match(refresh,/setData\(\{\.\.\.snapshot,refreshKind:background\?'background':'blocking',blockingSeq:seq\}\)/);

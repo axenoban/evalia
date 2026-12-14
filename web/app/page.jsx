@@ -142,16 +142,18 @@ function EvaliaWorkspace(){
   if(!expected)return;
   try{
    const user=await authUser();
-   const permitted=user?.id===expected&&await adminAllowed();
+   // D9: identidad y autorización antes de consultar el espacio. Rendimiento (14-12-2026): el rol propio se
+   // consulta junto con la autorización (un viaje menos); se descarta si el acceso no está autorizado.
+   const [allowed,roleResult]=user?.id===expected?await Promise.all([adminAllowed(),db.rpc('get_evalia_my_role')]):[false,null];
+   const permitted=user?.id===expected&&allowed;
    if(generation!==refreshGeneration.current)return;
    if(!permitted){
     clearAccess();setError('Tu acceso ya no está autorizado. Inicia sesión nuevamente.');return;
    }
-   const roleResult=await db.rpc('get_evalia_my_role');
-   if(generation!==refreshGeneration.current)return;
    setRole(!roleResult.error&&['owner','operator','seller'].includes(roleResult.data)?roleResult.data:null);
    const previous=dataRef.current;
-   const snapshot=light&&previous?.base?await loadWorkspaceLight(previous):await loadWorkspace();
+   // Las fotos firmadas hace menos de 45 min se reutilizan también en la lectura completa.
+   const snapshot=light&&previous?.base?await loadWorkspaceLight(previous):await loadWorkspace(previous);
    if(generation===refreshGeneration.current){
     if(!background)cancelConfirmation();
     const seq=background?blockingSeq.current:++blockingSeq.current;

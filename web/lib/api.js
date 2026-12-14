@@ -25,7 +25,7 @@ export async function signIn(email,password){
 export async function signOut(){
   return unwrap(await client().auth.signOut(),'Cerrar sesión');
 }
-export const loadWorkspace=(now=Date.now())=>loadFullWorkspace(client(),now);
+export const loadWorkspace=(previous=null,now=Date.now())=>loadFullWorkspace(client(),now,previous);
 export const loadWorkspaceLight=(previous,now=Date.now())=>loadLightWorkspace(client(),previous,now);
 export async function loadOrdersPage(params){return loadOrderPage(client(),params);}
 export async function loadOrderById(id,signal){const result=await loadOrderPage(client(),{archived:false,range:{from:'',to:'',valid:true},page:1,size:10,orderId:id,signal});if(result.view?.items.length!==1||result.view.items[0].id!==id)throw Error('No se encontró el pedido vigente');return result;}
