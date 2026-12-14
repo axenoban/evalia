@@ -75,6 +75,48 @@ export function baseNameOptions(models,limit=8){
  return [...counts.values()].sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label,'es'))
   .slice(0,limit).map(e=>e.label.charAt(0).toLocaleUpperCase('es')+e.label.slice(1));
 }
+// Renombrar nombres antiguos a «Modelo base · detalle» (decisión del propietario, 14-12-2026). Solo sugiere:
+// el propietario revisa y guarda cada uno. El modelo base es el inicio de nombre más largo que comparte con otros
+// modelos («Manga princesa collar» → «Manga princesa · collar»); si el nombre entero es el inicio de otros
+// («Solera lluvia» frente a «Solera lluvia mediana») queda como modelo base sin detalle. Sin familia, solo se
+// corrigen talla al final, mayúscula inicial y tildes ya usadas en otros nombres.
+const BASE_STOPWORDS=new Set(['con','de','del','en','y','a','el','la','los','las','sin','por','para']);
+const cleanOldName=name=>stripSizeSuffix(normalizeName(name).replace(/[.\s]+$/,''));
+function preferredWords(models){
+ const best=new Map();
+ for(const m of models)for(const word of normalizeName(m.name).replace(/·/g,' ').split(' ')){
+  const key=searchKey(word);if(!key)continue;
+  const accented=word!==word.normalize('NFD').replace(/[̀-ͯ]/g,'');
+  if(!best.has(key)||accented&&!best.get(key).accented)best.set(key,{word,accented});
+ }
+ return best;
+}
+export function suggestModelName(model,models){
+ const original=normalizeName(model?.name);
+ if(!original||original.includes('·'))return null;
+ const text=cleanOldName(original),words=text.split(' '),keys=words.map(searchKey);
+ const others=[...new Set(models.filter(m=>m.is_active&&m.id!==model.id&&!normalizeName(m.name).includes('·'))
+  .map(m=>searchKey(cleanOldName(m.name))))].filter(k=>k&&k!==keys.join(' ')).map(k=>k.split(' '));
+ const shares=n=>others.some(o=>o.length>=n&&keys.slice(0,n).every((k,i)=>o[i]===k));
+ let baseLength=0;
+ if(words.length>1&&!shares(words.length)){
+  for(let n=words.length-1;n>=1;n--){
+   let end=n;while(end>0&&BASE_STOPWORDS.has(keys[end-1]))end--;
+   if(end>0&&shares(end)){baseLength=end;break;}
+  }
+ }
+ const preferred=preferredWords(models);
+ const fix=(word,i)=>{const p=preferred.get(searchKey(word))?.word??word;const w=p.length===1?p:i===0?p:p.toLocaleLowerCase('es');return i===0?w.charAt(0).toLocaleUpperCase('es')+w.slice(1):w;};
+ const base=(baseLength?words.slice(0,baseLength):words).map(fix).join(' ');
+ const detail=baseLength?words.slice(baseLength).join(' '):'';
+ const name=composeModelName(base,detail);
+ if(!name||name===original)return null;
+ return {base,detail,name,family:Boolean(baseLength)};
+}
+// Otro modelo activo con el mismo nombre (sin tildes ni mayúsculas) y la misma talla: hay que distinguirlo.
+export function nameConflict(models,model,name){
+ return matchingModels(models,name,model.size_label,model.id)[0]??null;
+}
 // Detalles ya usados con ese modelo base y talla: ayudan a elegir uno distinto.
 export function usedDetails(models,base,size,exclude){
  const key=searchKey(base);

@@ -10,6 +10,7 @@ import {matchesSearch} from '../lib/search-text.js';
 import {centsFromBs,formatBs} from '../lib/domain.js';
 import {ColorChip,Empty,Field,ModelColors,Notice,ProductImage,QuickOptions,SectionHead,displayDate,rup,uuid} from './ui-common.jsx';
 import {CatalogShare} from './catalog-share.jsx';
+import {RenameModels} from './catalog-rename.jsx';
 
 function StockEditor({model,stock,onSave,busy}){
  const {ask}=useConfirmation();
@@ -123,6 +124,7 @@ function Catalog({data,onSaveColor,onCreateModel,onAdjust,onUpdateModel,onArchiv
    <div className="ev-product-filters"><Field title="Talla"><select value={size} onChange={e=>{setSize(e.target.value);reset();}}><option value="all">Todas las tallas</option>{sizes.map(v=><option key={v}>{v}</option>)}</select></Field>
    {!archived&&<Field title="Disponibilidad"><select value={availability} onChange={e=>{setAvailability(e.target.value);reset();}}><option value="all">Todos</option><option value="stock">Con stock</option><option value="empty">Agotados</option><option value="blocked">En revisión</option></select></Field>}</div>
    {onOptimizePhotos&&pendingThumbs.length>0&&<div className="ev-archive-pending" role="status"><span>{pendingThumbs.length} foto(s) sin versión liviana para clientes. Optimízalas para que el catálogo cargue más rápido en celular.</span><button type="button" className="button button-primary" disabled={busy} onClick={()=>onOptimizePhotos(pendingThumbs)}>Optimizar fotos para clientes</button></div>}
+   {!archived&&onUpdateModel&&<RenameModels data={data} onSave={onUpdateModel} busy={busy}/>}
    {pendingPhotos.length>0&&<div className="ev-archive-pending" role="status"><span>{pendingPhotos.length} fotografía(s) de archivo pendientes de limpieza.</span><button type="button" className="button button-outline" disabled={busy} onClick={()=>onCleanup(pendingPhotos)}>Reintentar limpieza</button></div>}
    {page.total?<div className="product-grid ev-compact-product-grid">{page.items.map(m=>{const stock=data.stock[m.id]||{},opened=editing===m.id;return <article className="product-card ev-compact-product" key={m.id}>
     <div className="ev-product-main"><div className="product-cover"><ProductImage model={m} large/><span className="size-tag">TALLA {m.size_label}</span></div>

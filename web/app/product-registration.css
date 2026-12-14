@@ -19,3 +19,21 @@
 @media(max-width:740px){.ev-product-registration{grid-template-columns:minmax(0,1fr);gap:14px}.ev-product-registration .surface.pad{padding:16px}.ev-register-main .photo-preview{width:120px;height:150px}.ev-register-main .form-inline{gap:10px}.ev-register-main .color-select-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .ev-archive-button{margin-top:10px;background:#fff;border:1px solid #e8cbd1;color:#963e4b;font-size:12px;min-height:40px}.ev-archive-button:hover:not(:disabled){background:#fff0f2}.ev-archive-pending{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 16px;margin-bottom:15px;border:1px solid #eadde6;background:#fff;border-radius:12px}.ev-recent-model{display:inline-block;font-size:10px;font-weight:700;color:#6e3c5c;background:#f5e6ee;border-radius:6px;padding:4px 7px;margin:3px 0 6px}.ev-zone-catalog .ev-zone-actions{flex-wrap:wrap}.ev-zone-catalog .ev-zone-header{flex-wrap:wrap}
+/* Ordenar nombres antiguos a «Modelo base · detalle» (14-12-2026). */
+.ev-rename{margin:10px 0 12px;background:#fff;border:1px solid var(--border);border-radius:14px}
+.ev-rename>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;min-height:48px;cursor:pointer;font-size:14px;color:var(--ink)}
+.ev-rename>summary::-webkit-details-marker{display:none}
+.ev-rename[open]>summary span[aria-hidden]{transform:rotate(180deg)}
+.ev-rename-body{padding:0 14px 14px;border-top:1px solid var(--border)}
+.ev-rename-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:10px}
+.ev-rename-row{display:grid;grid-template-columns:minmax(150px,1fr) minmax(260px,2fr) minmax(200px,1.3fr);gap:12px;align-items:end;padding:12px;border:1px solid var(--border);border-radius:12px;background:#fdfbfc}
+.ev-rename-current{display:flex;flex-direction:column;gap:2px;align-self:center;min-width:0}
+.ev-rename-current small{font-size:11px;color:var(--ink-soft)}
+.ev-rename-current strong{overflow-wrap:anywhere}
+.ev-rename-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ev-rename-fields input{min-height:44px;width:100%}
+.ev-rename-result{display:flex;flex-direction:column;gap:6px}
+.ev-rename-result p{margin:0;font-size:13px}
+.ev-rename-result .button{min-height:44px}
+@media(max-width:900px){.ev-rename-row{grid-template-columns:1fr}.ev-rename-fields{grid-template-columns:1fr 1fr}}
+@media(max-width:420px){.ev-rename-fields{grid-template-columns:1fr}}
