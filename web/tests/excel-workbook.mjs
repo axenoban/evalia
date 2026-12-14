@@ -6,7 +6,10 @@ for(const count of [0,20000]){
   const rows=Array.from({length:count},(_,i)=>({reference:'P'+i,confirmed_at:'2026-11-28T12:34:00Z',customer:'=texto & prueba',model:'Blusa',price_dozen_bs:360,units:12,dozens:1,extra_units:0,subtotal_bs:360}));
   const stats={orders:{count,amount:360*count,units:12*count,buyers:count?1:0},payments:{amount:0},pending:{amount:0},models:[]};
   const files=unzipSync(excelWorkbook({stats,rows},range));
-  const detail=strFromU8(files['xl/worksheets/sheet3.xml']);
+  // La hoja de detalle se ubica por su nombre (el libro suma «Por talla» y «Por día» antes de ella).
+  const names=[...strFromU8(files['xl/workbook.xml']).matchAll(/<sheet name="([^"]+)"/g)].map(m=>m[1]);
+  assert.deepEqual(names,['Resumen','Por talla','Por día','Modelos','Detalle']);
+  const detail=strFromU8(files['xl/worksheets/sheet'+(names.indexOf('Detalle')+1)+'.xml']);
   assert.equal((detail.match(/<row /g)||[]).length,count+3);
   if(count){
     assert.ok(detail.includes('P19999')&&detail.includes('=texto &amp; prueba'));
