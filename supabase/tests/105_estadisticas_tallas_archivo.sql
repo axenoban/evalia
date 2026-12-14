@@ -23,7 +23,8 @@ insert into public.models(id,name,size_label,price_dozen_bs) values
  ('b1050000-0000-4000-8000-000000000041','Blusa 105','M',380),
  ('b1050000-0000-4000-8000-000000000042','Vestido 105','XL',420),
  ('b1050000-0000-4000-8000-000000000043','Vestido 105','2XL',420);
-update public.model_inventory set on_hand=24 where model_id='b1050000-0000-4000-8000-000000000042';
+-- XL: 18 prendas pendientes de entrega (pedidos 61 y 65) + 12 de venta física hoy; 60 en mano deja margen.
+update public.model_inventory set on_hand=60 where model_id='b1050000-0000-4000-8000-000000000042';
 -- Noviembre: 61 activo (M 12 + XL 6), 62 completado antiguo (2XL 12), 63 completado archivado como prueba (M 24),
 -- 64 completado hoy (M 6) y 65 completado antiguo con un aviso de pago por revisar (XL 12).
 insert into public.orders(id,customer_id,status,confirmed_at,completed_at,completed_by,completion_request_id,archived_at,archived_by,archive_reason) values
@@ -58,10 +59,10 @@ create temp table s on commit drop as select
  public.get_evalia_owner_stats('2026-11-01T04:00:00Z','2026-12-01T04:00:00Z','XL') x,
  public.get_evalia_owner_stats(now()-interval '1 day',now()+interval '1 day','XL') px,
  public.get_evalia_owner_stats(now()-interval '1 day',now()+interval '1 day','M') pm;
-select is((select (a->'orders'->>'count')::int||'|'||(a->'orders'->>'units')||'|'||(a->'orders'->>'amount') from s),'4|48|1620','el pedido archivado como prueba no cuenta');
+select is((select (a->'orders'->>'count')::int||'|'||(a->'orders'->>'units')||'|'||(a->'orders'->>'amount') from s),'4|48|1620.00','el pedido archivado como prueba no cuenta');
 select is((select (a->>'excluded_tests')::int from s),1,'informa cuántos pedidos de prueba se excluyeron');
-select is((select (m->'orders'->>'count')::int||'|'||(m->'orders'->>'units')||'|'||(m->'orders'->>'amount') from s),'2|18|570','filtro M: solo prendas M');
-select is((select (x->'orders'->>'count')::int||'|'||(x->'orders'->>'units')||'|'||(x->'orders'->>'amount') from s),'3|30|1050','filtro XL incluye 2XL');
+select is((select (m->'orders'->>'count')::int||'|'||(m->'orders'->>'units')||'|'||(m->'orders'->>'amount') from s),'2|18|570.00','filtro M: solo prendas M');
+select is((select (x->'orders'->>'count')::int||'|'||(x->'orders'->>'units')||'|'||(x->'orders'->>'amount') from s),'3|30|1050.00','filtro XL incluye 2XL');
 select is((select (m->'orders'->>'units')::int+(x->'orders'->>'units')::int from s),48,'M + XL/2XL suman el total de prendas');
 select is((select m->'period'->>'size_group' from s),'M','el periodo informa el grupo de tallas normalizado');
 select is((select string_agg(e->>'size'||':'||(e->>'group')||':'||(e->>'order_units'),',' order by e->>'size') from s,jsonb_array_elements(a->'sizes') e),
