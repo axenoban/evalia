@@ -12,6 +12,7 @@ export const WORKSPACE_MODULES=[
  'web/app/order-parts.jsx',
  'web/app/booking-panel.jsx',
  'web/app/payments-panel.jsx',
+ 'web/app/order-board-panel.jsx',
  'web/app/orders-panel.jsx',
  'web/app/page.jsx'
 ];

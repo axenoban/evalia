@@ -261,3 +261,46 @@
 /* Preparación por talla: un botón por grupo (M y XL/2XL los preparan personas distintas). */
 .ev-preparation-groups{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:100%}
 .ev-preparation-groups>.ev-preparation-toggle{flex:1 1 104px;min-width:0}
+/* Paquete 14-12-2026: filtros por estado, «Qué preparar» por talla y archivo de completados en un paso. */
+.ev-order-filters{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 6px}
+.ev-order-filters .pill,.ev-prep-tabs .pill{min-height:40px;font-size:12px;display:inline-flex;align-items:center;gap:6px;padding:8px 12px}
+.ev-filter-count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#f1e8ee;color:var(--ink);font-size:11px;font-weight:800;font-variant-numeric:tabular-nums}
+.pill.active .ev-filter-count{background:#ffffff2e;color:#fff}
+.ev-bulk-archive{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin:6px 0 10px;padding:10px 12px;border:1px dashed var(--border);border-radius:12px;background:#fff}
+.ev-bulk-archive select,.ev-bulk-archive .button{min-height:44px}
+.ev-prep-board{margin:12px 0 6px;background:#fff;border:1px solid var(--border);border-radius:14px}
+.ev-prep-board>summary{list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:12px 14px;cursor:pointer;min-height:48px}
+.ev-prep-board>summary::-webkit-details-marker{display:none}
+.ev-prep-title{font-weight:800;color:var(--ink);font-size:15px}
+.ev-prep-summary{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--ink-soft);flex:1 1 auto}
+.ev-prep-summary b{color:var(--ink)}
+.ev-prep-chevron{margin-left:auto;color:var(--ink-soft);transition:transform .15s}
+.ev-prep-board[open] .ev-prep-chevron{transform:rotate(180deg)}
+.ev-prep-body{padding:0 14px 14px;border-top:1px solid var(--border)}
+.ev-prep-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px}
+.ev-prep-totals{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 10px}
+.ev-prep-totals p{margin:0;font-size:14px;color:var(--ink)}
+.ev-prep-totals .button{min-height:40px}
+.ev-prep-items{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.ev-prep-item{border:1px solid var(--border);border-radius:12px;padding:10px 12px;background:#fdfbfc}
+.ev-prep-item-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.ev-prep-model{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ev-prep-model strong{font-size:14px;color:var(--ink);overflow-wrap:anywhere}
+.ev-prep-size{font-size:12px;color:var(--ink-soft)}
+.ev-prep-qty{display:flex;flex-direction:column;align-items:flex-end;text-align:right;flex:none}
+.ev-prep-qty strong{font-size:15px;color:var(--plum)}
+.ev-prep-qty small{font-size:11px;color:var(--ink-soft)}
+.ev-prep-colors{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:8px 0 0;font-size:13px;color:var(--ink)}
+.ev-prep-colors-label{font-size:12px;color:var(--ink-soft);font-weight:700}
+.ev-prep-color{display:inline-flex;align-items:center;gap:5px}
+.ev-prep-color b{font-variant-numeric:tabular-nums}
+.ev-prep-swatch{width:14px;height:14px;border-radius:50%;border:1px solid #ccc0c9;flex:none}
+.ev-prep-swatch.is-unknown{background:repeating-linear-gradient(45deg,#eee,#eee 3px,#fff 3px,#fff 6px)}
+.ev-prep-orders{margin-top:6px;font-size:13px}
+.ev-prep-orders summary{cursor:pointer;color:var(--plum);font-weight:700;min-height:32px;display:flex;align-items:center}
+.ev-prep-orders ul{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:4px}
+.ev-prep-orders li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--border)}
+.ev-prep-orders li>span{display:flex;flex-direction:column;gap:1px;min-width:0}
+.ev-prep-orders li>span:last-child{text-align:right;align-items:flex-end}
+.ev-prep-orders small{font-size:11px;color:var(--ink-soft);overflow-wrap:anywhere}
+@media(max-width:620px){.ev-order-filters{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}.ev-order-filters .pill{flex:none}.ev-bulk-archive{flex-direction:column;align-items:stretch}}

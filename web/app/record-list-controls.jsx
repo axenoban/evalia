@@ -28,17 +28,22 @@ export function useRecordList(rows,dateKey){
  useEffect(()=>{if(page!==view.page)setPage(view.page);},[page,view.page,setPage]);
  return {...filters,view,filtered};
 }
-export function useServerOrderList(workspace,archived,orderId=null,customerIds=null){
+// statusFilter: filtro de estado (ver order-board.js); filterIds: IDs para «Falta M / XL» o null.
+export function useServerOrderList(workspace,archived,orderId=null,customerIds=null,statusFilter=archived?'completed':'all',filterIds=null){
  const filters=useRecordFilters(),{page,size,range,setPage}=filters;
  const {from,to,valid}=range;
  const [result,setResult]=useState(null),[retry,setRetry]=useState(0);
  const idsKey=customerIds===null?null:customerIds.join(',');
- const key=JSON.stringify([archived,page,size,from,to,valid,retry,orderId,idsKey]);
+ const filterKey=filterIds===null?null:filterIds.join(',');
+ const key=JSON.stringify([archived,page,size,from,to,valid,retry,orderId,idsKey,statusFilter,filterKey]);
+ // «Falta M / XL» espera los IDs calculados por la lista de preparación antes de consultar.
+ const waiting=!orderId&&String(statusFilter).startsWith('missing-')&&filterIds===null;
  useEffect(()=>{
-  if(!valid)return;
+  if(!valid||waiting)return;
   const controller=new AbortController();
   let active=true;
-  loadOrdersPage({archived,page,size,range:{from,to,valid},orderId,customerIds:idsKey===null?null:idsKey?idsKey.split(','):[],signal:controller.signal})
+  loadOrdersPage({archived,page,size,range:{from,to,valid},orderId,customerIds:idsKey===null?null:idsKey?idsKey.split(','):[],
+   filter:statusFilter,orderIds:filterKey===null?null:filterKey?filterKey.split(','):[],signal:controller.signal})
    .then(value=>{
     if(!active)return;
     if(value.redirect){setPage(value.redirect);return;}
@@ -47,7 +52,7 @@ export function useServerOrderList(workspace,archived,orderId=null,customerIds=n
     if(active&&!controller.signal.aborted)setResult(prev=>({workspace,key,value:prev?.key===key?prev.value:null,error:e.message||'No se pudieron cargar los pedidos.'}));
    });
   return ()=>{active=false;controller.abort();};
- },[workspace,archived,page,size,from,to,valid,key,setPage,orderId,idsKey]);
+ },[workspace,archived,page,size,from,to,valid,key,setPage,orderId,idsKey,statusFilter,filterKey,waiting]);
  const prior=valid&&result?.key===key?result:null;
  // Actualización automática en segundo plano: la página ya verificada sigue operativa mientras se recarga;
  // tras una escritura o actualización manual (refreshKind distinto) las acciones se bloquean hasta verificar.

@@ -23,7 +23,7 @@ export function ConfirmationProvider({children}){
 }
 function ConfirmationDialog({options,onCancel,onConfirm}){
  const dialog=useRef(null),cancelButton=useRef(null);
- const [reason,setReason]=useState('');
+ const [reason,setReason]=useState(()=>typeof options.defaultReason==='string'?options.defaultReason.slice(0,300):'');
  const severity=['normal','warning','critical'].includes(options.severity)?options.severity:'normal';
  const requiresReason=Boolean(options.reasonRequired);
  const valid=!requiresReason||(reason.trim().length>0&&reason.trim().length<=300);

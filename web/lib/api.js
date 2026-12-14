@@ -2,6 +2,7 @@ import { getSupabase } from './supabase.js';
 import {optimizePhoto,makeThumbnail,thumbPathFor} from './photo-optimize.js';
 import { readAllPages } from './workspace-pagination.js';
 import { loadOrderPage } from './order-page.js';
+import { loadOrderBoard } from './order-board.js';
 import { loadFullWorkspace,loadLightWorkspace } from './workspace-loader.js';
 
 function unwrap(result,action) {
@@ -133,6 +134,12 @@ export async function setOrderGroupPrepared({orderId,group,prepared,expectedVers
 export async function archiveOrder(orderId,reason){
  return unwrap(await client().rpc('archive_evalia_order',{p_order_id:orderId,p_reason:reason}),'Archivar pedido');
 }
+// Archiva en un paso los pedidos completados antes de la fecha indicada (máx. 500; omite los que tienen
+// avisos de pago por revisar). Devuelve cuántos se archivaron.
+export async function archiveCompletedOrders(before,reason){
+ return unwrap(await client().rpc('archive_evalia_completed_orders',{p_completed_before:before,p_reason:reason}),'Archivar completados');
+}
+export async function loadPreparationBoard(signal){return loadOrderBoard(client(),signal);}
 export async function updateCustomer({customerId,name,whatsapp,method,destination,expectedUpdatedAt,requestId}){
  return unwrap(await client().rpc('update_evalia_customer_delivery',{
   p_customer_id:customerId,p_name:name,p_whatsapp:whatsapp,

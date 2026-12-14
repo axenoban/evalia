@@ -15,6 +15,10 @@ import {findBookingCustomers} from '../lib/booking-review.js';
 import {amountCents,centsFromBs,checkedPortions,formatBs,portionQuantity,subtotalCents} from '../lib/domain.js';
 import {DeliveryMethodChoices,DestinationShortcut,Empty,Field,Notice,ProductImage,QuickOptions,Status,displayDate,initials,rup,uuid} from './ui-common.jsx';
 import {LineComposition,OrderLinkPanel,PaymentHistory,PortionEditor} from './order-parts.jsx';
+import {BulkArchiveCompleted,OrderFilterChips,PreparationPanel,useOrderBoard} from './order-board-panel.jsx';
+import {ARCHIVE_FILTERS,BOARD_ID_LIMIT,ORDER_FILTERS} from '../lib/order-board.js';
+
+const ORDER_LABELS=Object.fromEntries(ORDER_FILTERS),ARCHIVE_LABELS=Object.fromEntries(ARCHIVE_FILTERS);
 
 function PaymentForm({targetId,onSubmit,busy,balance}){
  const [amount,setAmount]=useState(''),[note,setNote]=useState(''),[customAmount,setCustomAmount]=useState(false),[formError,setFormError]=useState('');
@@ -246,29 +250,43 @@ function OrderEditPanel({order,data,busy,onSave,onCancel}){
   <p className="small-note">Solo pedidos activos sin pagos, entregas ni enlace privado activo. No modifica cobros ya realizados ni envía mensajes automáticamente.</p>
  </form>;
 }
-function Orders({data:workspace,focusOrder,onClearFocus,onRepeat,onReport,onComplete,onQuick,onIssueLink,onRevokeLink,onConvertLegacy,onUpdateFulfillment,onPrint,onEdit,onArchiveOrder,onPreparation,busy,canManage=true}){
+function Orders({data:workspace,focusOrder,onClearFocus,onRepeat,onReport,onComplete,onQuick,onIssueLink,onRevokeLink,onConvertLegacy,onUpdateFulfillment,onPrint,onEdit,onArchiveOrder,onArchiveCompleted,onPreparation,busy,canManage=true}){
  const {ask}=useConfirmation();
  const [editingId,setEditingId]=useState(null),[linkOpen,setLinkOpen]=useState(null);
  const [showArchived,setShowArchived]=useState(false);
+ // Filtro de estado: vigentes (Todos, Por preparar, Falta M/XL, Listos, Completados) o archivo (Completados, Anulados, Pruebas).
+ const [statusFilter,setStatusFilter]=useState('all'),[archiveFilter,setArchiveFilter]=useState('completed');
+ const prep=useOrderBoard(workspace,!showArchived);
+ const filter=showArchived?archiveFilter:statusFilter;
+ const missingIds=!showArchived&&filter.startsWith('missing-')?prep.summary?.ids[filter]??null:null;
+ const tooManyMissing=Boolean(missingIds&&missingIds.length>BOARD_ID_LIMIT);
+ const filterIds=tooManyMissing?null:missingIds;
+ const waitingIds=!showArchived&&!focusOrder&&filter.startsWith('missing-')&&(!prep.summary||tooManyMissing);
  const [search,setSearch]=useState(''),[query,setQuery]=useState('');
  useEffect(()=>{const timer=window.setTimeout(()=>setQuery(search.trim()),300);return ()=>window.clearTimeout(timer);},[search]);
  // Búsqueda por cliente en el servidor: nombre o WhatsApp sin tildes sobre el directorio autorizado.
  const matched=query&&!focusOrder?findBookingCustomers(workspace.customers,query):null;
  const tooMany=Boolean(matched&&matched.length>CUSTOMER_FILTER_LIMIT);
  const customerIds=matched&&!tooMany?matched.map(c=>c.id):null;
- const list=useServerOrderList(workspace,showArchived,focusOrder,customerIds);
+ const list=useServerOrderList(workspace,showArchived,focusOrder,customerIds,filter,filterIds);
  useEffect(()=>{list.setPage(1);setEditingId(null);},[query]);// eslint-disable-line react-hooks/exhaustive-deps
  const {view}=list;
  const data=list.details?{...workspace,...list.details}:workspace;
  const pageBusy=busy||list.loading||Boolean(list.error);
  const changeArchive=archived=>{onClearFocus?.();setShowArchived(archived);list.setPage(1);setEditingId(null);};
+ const changeFilter=id=>{onClearFocus?.();(showArchived?setArchiveFilter:setStatusFilter)(id);list.setPage(1);setEditingId(null);};
+ const filterLabel=(showArchived?ARCHIVE_LABELS:ORDER_LABELS)[filter];
  return <><header className="ev-orders-heading"><p className="eyebrow">{showArchived?'HISTORIAL COMERCIAL':'PEDIDOS CONFIRMADOS'}</p><h1>{showArchived?'Pedidos archivados':'Pedidos'}</h1></header>
   {focusOrder&&<button type="button" className="button button-outline" onClick={()=>{onClearFocus();list.clear();}}>Ver todos los pedidos</button>}
   {canManage&&!showArchived&&!focusOrder&&<LegacyCommitments data={workspace} onConvert={onConvertLegacy} busy={busy}/>}
   {!focusOrder&&<label className="search ev-order-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="Buscar pedidos por cliente" placeholder="Buscar por cliente o WhatsApp…" value={search} onChange={e=>setSearch(e.target.value)}/></label>}
   {tooMany&&<p className="small-note" role="status">{matched.length} clientes coinciden con «{query}». Escribe más letras o el número de WhatsApp para filtrar los pedidos.</p>}
+  {!focusOrder&&!showArchived&&<PreparationPanel board={prep.board} error={prep.error} colors={workspace.colors} customers={workspace.customers}/>}
+  {!focusOrder&&<OrderFilterChips archived={showArchived} value={filter} onChange={changeFilter} busy={busy} counts={showArchived?null:prep.summary?.counts}/>}
+  {!focusOrder&&!showArchived&&filter==='completed'&&canManage&&onArchiveCompleted&&<BulkArchiveCompleted count={prep.summary?.counts.completed} onArchive={onArchiveCompleted} busy={busy}/>}
+  {waitingIds&&<p className="small-note" role="status">{tooManyMissing?'Hay más de '+BOARD_ID_LIMIT+' pedidos con esa talla pendiente; usa «Por preparar».':prep.error?'No se pudo calcular qué falta preparar: '+prep.error:'Calculando qué falta preparar…'}</p>}
   <RecordListControls list={list} dateLabel={showArchived?"Fecha de archivo":"Fecha de confirmación del pedido"} busy={busy} onChange={()=>setEditingId(null)}/>
-  {list.loading&&<p className="small-note" role="status">{list.refreshing?'Actualizando pedidos; las acciones quedan temporalmente desactivadas.':'Cargando página de pedidos…'}</p>}
+  {list.loading&&!waitingIds&&<p className="small-note" role="status">{list.refreshing?'Actualizando pedidos; las acciones quedan temporalmente desactivadas.':'Cargando página de pedidos…'}</p>}
   {list.error&&<div role="alert" className="surface pad"><p>No se pudieron actualizar los pedidos. {view?'Los datos visibles no están verificados. ':''}{list.error}</p><button type="button" className="button button-outline" disabled={busy} onClick={list.retry}>Reintentar</button></div>}
   {!list.range.valid||!view?null:view.total?<div className="record-list ev-order-accordion-list" aria-label="Lista de pedidos">
    {view.items.map(o=>{
@@ -419,7 +437,7 @@ function Orders({data:workspace,focusOrder,onClearFocus,onRepeat,onReport,onComp
      </div>
     </details>;
    })}
-  </div>:<Empty title={customerIds?"Sin pedidos de ese cliente":list.preset!=='all'?"Sin pedidos en este rango":showArchived?"Sin pedidos archivados":"Aún no hay pedidos"} detail={customerIds?"Revisa el nombre o WhatsApp, o cambia las fechas.":list.preset!=='all'?"Cambia las fechas o quita el filtro.":showArchived?"Los registros archivados se conservan aquí.":"Registra la primera compra confirmada desde Nuevo pedido."}/>}
+  </div>:<Empty title={customerIds?"Sin pedidos de ese cliente":list.preset!=='all'?"Sin pedidos en este rango":filter!=='all'?"Sin pedidos en «"+filterLabel+"»":showArchived?"Sin pedidos archivados":"Aún no hay pedidos"} detail={customerIds?"Revisa el nombre o WhatsApp, o cambia las fechas.":list.preset!=='all'?"Cambia las fechas o quita el filtro.":filter==='prep'||filter.startsWith('missing-')?"Todo lo vigente está preparado.":filter!=='all'?"Elige otro estado para ver más pedidos.":"Registra la primera compra confirmada desde Nuevo pedido."}/>}
   {view&&<ListPager view={view} onPage={p=>{list.setPage(p);setEditingId(null);}} label="Páginas de pedidos" busy={busy||list.loading}/> }
   <nav className="ev-order-archive-toolbar" aria-label="Vista de pedidos">
    <button type="button" className="button button-outline" aria-pressed={!showArchived} disabled={busy} onClick={()=>changeArchive(false)}>Pedidos vigentes e historial</button>

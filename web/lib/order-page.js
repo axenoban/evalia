@@ -1,6 +1,7 @@
 import {PAGE_SIZES,validDay} from './record-date-filters.js';
 import {readAllPages} from './workspace-pagination.js';
 import {indexBy} from './workspace-assembly.js';
+import {BOARD_ID_LIMIT,FILTERS_BY_VIEW,TEST_ARCHIVE_PATTERN} from './order-board.js';
 
 export const ORDER_COLUMNS='id,customer_id,status,origin_reservation_id,confirmed_at,fulfillment_method,shipping_destination,recipient_name,recipient_phone,fulfillment_updated_at,archived_at,archive_reason,prepared_at,prepared_groups,preparation_version,revision';
 const LINE_COLUMNS='id,order_id,model_id,quantity,dozen_count,extra_units,price_dozen_bs,subtotal_bs,model_name_snapshot,size_label_snapshot';
@@ -15,12 +16,32 @@ export function dateBounds(range){
 }
 // Búsqueda por cliente: IDs resueltos desde el directorio autorizado; límite para no exceder la URL de la API.
 export const CUSTOMER_FILTER_LIMIT=100;
-export function buildOrderPageQuery(db,{archived,range,page,size,signal,orderId,customerIds=null}){
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// filter: vigentes → all|prep|ready|completed|missing-M|missing-XL; archivo → completed|voided|tests.
+// «Falta M/XL» llega como lista de IDs calculada en order-board.js (orderIds).
+function applyStatusFilter(q,archived,filter,orderIds){
+ const allowed=FILTERS_BY_VIEW[archived?'archived':'active'];
+ if(!allowed.includes(filter))throw Error('Filtro de pedidos inválido');
+ if(archived){
+  if(filter==='tests')return q.ilike('archive_reason',TEST_ARCHIVE_PATTERN);
+  return q.eq('status',filter).not('archive_reason','ilike',TEST_ARCHIVE_PATTERN);
+ }
+ if(filter==='prep')return q.eq('status','active').is('prepared_at',null);
+ if(filter==='ready')return q.eq('status','active').not('prepared_at','is',null);
+ if(filter==='completed')return q.eq('status','completed');
+ if(filter.startsWith('missing-')){
+  if(!Array.isArray(orderIds)||!orderIds.length||orderIds.length>BOARD_ID_LIMIT||orderIds.some(id=>typeof id!=='string'||!UUID.test(id)))throw Error('Filtro de preparación inválido');
+  return q.eq('status','active').in('id',orderIds);
+ }
+ return q;
+}
+export function buildOrderPageQuery(db,{archived,range,page,size,signal,orderId,customerIds=null,filter=archived?'completed':'all',orderIds=null}){
  if(typeof archived!=='boolean'||!PAGE_SIZES.includes(size)||!Number.isSafeInteger(page)||page<1||!Number.isSafeInteger(page*size))throw Error('Página inválida');
  const {lower,upper}=dateBounds(range),date=archived?'archived_at':'confirmed_at';
  let q=db.from('orders').select(ORDER_COLUMNS,{count:'exact'});
  q=archived?q.not('archived_at','is',null):q.is('archived_at',null);
- if(orderId){if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orderId))throw Error('Pedido inválido');q=q.eq('id',orderId);}
+ if(!orderId)q=applyStatusFilter(q,archived,filter,orderIds);
+ if(orderId){if(!UUID.test(orderId))throw Error('Pedido inválido');q=q.eq('id',orderId);}
  if(customerIds!==null){
   if(!Array.isArray(customerIds)||!customerIds.length||customerIds.length>CUSTOMER_FILTER_LIMIT||customerIds.some(id=>typeof id!=='string'||!id||id.length>64))throw Error('Filtro de clientes inválido');
   q=q.in('customer_id',customerIds);
@@ -97,8 +118,8 @@ async function loadOrderStatusOneByOne(db,ids,signal,financeEntries,deliveryEntr
 const EMPTY_DETAILS=()=>({customers:[],payments:[],deliveries:[],deliveryLines:[],links:[],finances:{},deliveryStats:{}});
 export async function loadOrderPage(db,params){
  const {page,size,signal}=params;
- // Ningún cliente coincide: resultado vacío exacto sin consultar.
- if(Array.isArray(params.customerIds)&&params.customerIds.length===0){
+ // Ningún cliente o ningún pedido del filtro coincide: resultado vacío exacto sin consultar.
+ if(Array.isArray(params.customerIds)&&params.customerIds.length===0||!params.orderId&&String(params.filter??'').startsWith('missing-')&&Array.isArray(params.orderIds)&&params.orderIds.length===0){
   if(page!==1)return {redirect:1};
   return {view:serverPageView([],0,1,size),details:EMPTY_DETAILS()};
  }

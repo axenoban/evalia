@@ -1,7 +1,7 @@
 'use client';
 
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {adjustStock,adminAllowed,archiveModel,archiveOrder,authUser,cleanupArchivedPhotos,cleanupReplacedPhoto,completeOrder,confirmReservation,createCustomer,createModel,createOrder,editProduct,generateMissingThumbnails,issueOrderLink,loadWorkspace,loadWorkspaceLight,quickCheckout,reactivateProduct,reportPayment,reviewPayment,reviseOrder,revokeOrderLink,saveColor,saveRealQr,setOrderGroupPrepared,signIn,signOut,updateCustomer,updateOrderDelivery,uploadPhoto} from '../lib/api.js';
+import {adjustStock,adminAllowed,archiveCompletedOrders,archiveModel,archiveOrder,authUser,cleanupArchivedPhotos,cleanupReplacedPhoto,completeOrder,confirmReservation,createCustomer,createModel,createOrder,editProduct,generateMissingThumbnails,issueOrderLink,loadWorkspace,loadWorkspaceLight,quickCheckout,reactivateProduct,reportPayment,reviewPayment,reviseOrder,revokeOrderLink,saveColor,saveRealQr,setOrderGroupPrepared,signIn,signOut,updateCustomer,updateOrderDelivery,uploadPhoto} from '../lib/api.js';
 import {getSupabase} from '../lib/supabase.js';
 import {inspectAdminMfa,withOwnerReauthentication} from '../lib/mfa-client.js';
 import MfaGate from './mfa-gate.jsx';
@@ -328,6 +328,12 @@ function EvaliaWorkspace(){
    done?'Talla '+label+' nuevamente en preparación.':others.length?'Talla '+label+' preparada. Falta: '+others.map(g=>g.label).join(', ')+'.':'Talla '+label+' preparada. Pedido completo y listo.');
  };
  const archiveSelectedOrder=(orderId,reason)=>mutation(()=>archiveOrder(orderId,reason),'Pedido archivado; historial conservado.');
+ async function archiveCompleted(before,reason){
+  const actor=authorizedUser.current;let archived=null;
+  const ok=await mutation(async()=>{archived=await archiveCompletedOrders(before,reason);},'Pedidos completados archivados.');
+  if(ok&&authorizedUser.current===actor)setMessage(archived?archived+(archived===1?' pedido completado archivado':' pedidos completados archivados')+'; cobros y entregas intactos.':'No había pedidos completados para archivar con ese criterio.');
+  return ok;
+ }
  const cleanArchivedPhotos=(paths)=>mutation(()=>cleanupArchivedPhotos(paths),'Fotografías archivadas eliminadas.');
  const optimizePhotos=(models)=>mutation(async()=>{const r=await generateMissingThumbnails(models);if(!r.done&&r.failed)throw Error('No se pudieron optimizar las fotos. Intenta nuevamente.');return r;},'Fotos optimizadas para clientes.');
  const saveCustomerEdit=(params)=>mutation(()=>updateCustomer({
@@ -477,7 +483,7 @@ function EvaliaWorkspace(){
       seller&&!SELLER_TABS.includes(tab)?<Notice type="error">Esta sección no está disponible para el rol vendedor.</Notice>:
       tab==='catalog'?<Catalog data={data} onSaveColor={addColor} onCreateModel={addModel} onAdjust={updateStock} onUpdateModel={saveModelEdit} onArchive={archiveProduct} onCleanup={cleanArchivedPhotos} onReactivate={reactivate} onOptimizePhotos={optimizePhotos} busy={busy}/>: 
       tab==='booking'?<BookingPanel data={data} draft={bookingDraft} setDraft={setBookingDraft} onOrder={order} onCreateClient={addClient} onView={viewOrder} onPrint={printSelected} onIssue={issueLink} onRevoke={revokeLink} busy={busy} canManage={canManage}/>: 
-      tab==='orders'?<Orders data={data} focusOrder={focusOrder} onClearFocus={()=>setFocusOrder(null)} onRepeat={repeatOrder} onReport={report} onComplete={complete} onQuick={checkoutFast} onIssueLink={issueLink} onRevokeLink={revokeLink} onConvertLegacy={convert} onUpdateFulfillment={updateFulfillment} onPrint={printSelected} onEdit={editOrder} onArchiveOrder={archiveSelectedOrder} onPreparation={changePreparation} busy={busy} canManage={canManage}/>:  
+      tab==='orders'?<Orders data={data} focusOrder={focusOrder} onClearFocus={()=>setFocusOrder(null)} onRepeat={repeatOrder} onReport={report} onComplete={complete} onQuick={checkoutFast} onIssueLink={issueLink} onRevokeLink={revokeLink} onConvertLegacy={convert} onUpdateFulfillment={updateFulfillment} onPrint={printSelected} onEdit={editOrder} onArchiveOrder={archiveSelectedOrder} onArchiveCompleted={archiveCompleted} onPreparation={changePreparation} busy={busy} canManage={canManage}/>:  
       tab==='payments'?<PaymentReview data={data} onReview={approve} onSaveQr={saveQr} busy={busy} canManageQr={owner}/>: 
       tab==='stats'?(owner?<OwnerStats/>:<Notice type="error">Estadísticas exclusivas del propietario.</Notice>):
       tab==='security'?(owner?<AdminAccounts/>:<Notice type="error">Acceso exclusivo del propietario.</Notice>):  

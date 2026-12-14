@@ -9,7 +9,9 @@ function mockDb(tables={},rpcResults={}){
   constructor(table){this.table=table;this.pred=[];this.orders=[];this.start=0;this.end=Infinity;calls.push(this);}
   select(columns,options){this.columns=columns;this.options=options;return this;}
   is(k,v){this.pred.push(['is',k,v]);return this;}
-  not(k,op,v){assert.equal(op,'is');this.pred.push(['not',k,v]);return this;}
+  eq(k,v){this.pred.push(['eq',k,v]);return this;}
+  ilike(k,v){this.pred.push(['ilike',k,v]);return this;}
+  not(k,op,v){assert.ok(['is','ilike'].includes(op));this.pred.push([op==='is'?'not':'notilike',k,v]);return this;}
   gte(k,v){this.pred.push(['gte',k,v]);return this;}
   lt(k,v){this.pred.push(['lt',k,v]);return this;}
   in(k,values){this.pred.push(['in',k,values]);return this;}
@@ -25,7 +27,8 @@ function mockDb(tables={},rpcResults={}){
      return {data:Object.fromEntries(this.ids.map(id=>[id,{finance:{pending:0,remaining:0},delivery:{pending:0,remaining:0}}])),error:null};
     }
     if(this.table.startsWith('rpc:'))return {data:rpcResults[this.table]?.[this.id]??{pending:0,remaining:0},error:null};
-    let rows=(tables[this.table]??[]).filter(row=>this.pred.every(([op,k,v])=>op==='is'?row[k]===v:op==='not'?row[k]!==v:op==='gte'?row[k]>=v:op==='lt'?row[k]<v:v.includes(row[k])));
+    const like=(value,pattern)=>String(value??'').toLowerCase().startsWith(pattern.replace(/%$/,'').toLowerCase());
+    let rows=(tables[this.table]??[]).filter(row=>this.pred.every(([op,k,v])=>op==='is'||op==='eq'?row[k]===v:op==='not'?row[k]!==v:op==='ilike'?like(row[k],v):op==='notilike'?row[k]!=null&&!like(row[k],v):op==='gte'?row[k]>=v:op==='lt'?row[k]<v:v.includes(row[k])));
     rows=rows.sort((a,b)=>{for(const [k,asc] of this.orders){if(a[k]===b[k])continue;return (a[k]>b[k]?1:-1)*(asc?1:-1);}return 0;});
     return {data:rows.slice(this.start,this.end+1),count:rows.length,error:null};
    }).then(resolve,reject);
@@ -41,11 +44,39 @@ test('server filters convert inclusive Bolivia calendar range to half-open UTC b
 });
 test('server query applies archive category, date bounds, stable sorting, exact count and inclusive range',()=>{
  const db=mockDb(),signal=new AbortController().signal;
+ // Archivo por defecto: completados (sin anulados ni registros de prueba; decisión del propietario, 14-12-2026).
  const q=buildOrderPageQuery(db,{archived:true,range:{from:'2026-11-01',to:'2026-11-30',valid:true},page:3,size:25,signal});
- assert.deepEqual(q.pred,[['not','archived_at',null],['gte','archived_at','2026-11-01T04:00:00.000Z'],['lt','archived_at','2026-12-01T04:00:00.000Z']]);
+ assert.deepEqual(q.pred,[['not','archived_at',null],['eq','status','completed'],['notilike','archive_reason','registro de prueba%'],['gte','archived_at','2026-11-01T04:00:00.000Z'],['lt','archived_at','2026-12-01T04:00:00.000Z']]);
  assert.deepEqual(q.orders,[['archived_at',false],['id',true]]);assert.deepEqual(q.options,{count:'exact'});
  assert.deepEqual([q.start,q.end],[50,74]);assert.equal(q.signal,signal);
  assert.throws(()=>buildOrderPageQuery(db,{archived:false,range:all,page:1,size:999}),/inválida/);
+});
+test('filtros de estado: preparación, listos, completados, falta por talla y archivo separado',async()=>{
+ const db=mockDb(),q=f=>buildOrderPageQuery(db,{archived:false,range:all,page:1,size:25,...f}).pred.slice(1);
+ assert.deepEqual(q({}),[]);
+ assert.deepEqual(q({filter:'prep'}),[['eq','status','active'],['is','prepared_at',null]]);
+ assert.deepEqual(q({filter:'ready'}),[['eq','status','active'],['not','prepared_at',null]]);
+ assert.deepEqual(q({filter:'completed'}),[['eq','status','completed']]);
+ const id='0f1ea93e-0000-4000-8000-000000000001';
+ assert.deepEqual(q({filter:'missing-M',orderIds:[id]}),[['eq','status','active'],['in','id',[id]]]);
+ assert.throws(()=>q({filter:'missing-XL',orderIds:null}),/preparación inválido/);
+ assert.throws(()=>q({filter:'missing-XL',orderIds:['x']}),/preparación inválido/);
+ assert.throws(()=>q({filter:'missing-M',orderIds:Array(151).fill(id)}),/preparación inválido/);
+ assert.throws(()=>q({filter:'voided'}),/Filtro de pedidos inválido/);
+ // Un pedido abierto desde otra sección se muestra aunque no coincida con el filtro elegido.
+ assert.deepEqual(q({filter:'prep',orderId:id}),[['eq','id',id]]);
+ const a=f=>buildOrderPageQuery(db,{archived:true,range:all,page:1,size:25,filter:f}).pred.slice(1);
+ assert.deepEqual(a('voided'),[['eq','status','voided'],['notilike','archive_reason','registro de prueba%']]);
+ assert.deepEqual(a('tests'),[['ilike','archive_reason','registro de prueba%']]);
+ assert.throws(()=>a('prep'),/Filtro de pedidos inválido/);
+ // Sin pedidos a los que les falte la talla: vacío exacto sin consultar.
+ const fresh=mockDb(),empty=await loadOrderPage(fresh,{archived:false,range:all,page:1,size:25,filter:'missing-M',orderIds:[]});
+ assert.equal(empty.view.total,0);assert.equal(fresh.calls.length,0);
+ // El archivo separa completados, anulados y pruebas.
+ const rows=[{id:'a',status:'completed',archived_at:'2026-12-01',archive_reason:'Entregado'},{id:'b',status:'voided',archived_at:'2026-12-01',archive_reason:'cliente no recogio'},
+  {id:'c',status:'completed',archived_at:'2026-12-01',archive_reason:'Registro de prueba o error'},{id:'d',status:'voided',archived_at:'2026-12-01',archive_reason:'registro de prueba o error'}];
+ const ids=async f=>(await buildOrderPageQuery(mockDb({orders:rows}),{archived:true,range:all,page:1,size:25,filter:f})).data.map(r=>r.id);
+ assert.deepEqual(await ids('completed'),['a']);assert.deepEqual(await ids('voided'),['b']);assert.deepEqual((await ids('tests')).sort(),['c','d']);
 });
 test('count shrink redirects and partial pages cannot masquerade as complete',()=>{
  assert.deepEqual(serverPageView([],12,3,10),{redirect:2});
