@@ -96,3 +96,34 @@ Se revisó localmente con una ruta temporal de datos de ejemplo (no publicada), 
 
 - Sin desplazamiento horizontal ni errores de consola.
 - En el teléfono, la cantidad baja a su propia línea para que el nombre y la etiqueta de hoy no se corten.
+
+## Resultado en producción (15-12-2026)
+
+**CI del PR [axenoban/evalia#44](https://github.com/axenoban/evalia/pull/44):** en verde (node, next, postgres con pgTAP 094 y 107, y Vercel).
+
+**QA:**
+
+- Migración `stock_llegada_hoy` aplicada.
+- Prueba propia: llegada de 24 → «arrived_today» 24 (libres 36); un conteo que baja → 0.
+- El resto del lote es idéntico a `get_model_stock`, y sin perfil se rechaza (42501).
+- `scripts/qa-flujo-diario.sql`: 14/14 OK.
+- Todo se deshizo; SECURITY DEFINER 65, anon 0.
+
+**Producción:**
+
+- Respaldo `evalia_respaldo_20261215_v19`: 37 tablas, 2.231 filas, objetos de almacenamiento y la definición anterior de la función.
+- Ensayo con deshacer:
+  - 54 modelos activos, 0 llegadas hoy (la última fue el 12-12);
+  - 0 diferencias con la función canónica y 6 modelos con libres;
+  - sin perfil, 42501.
+- Migración aplicada (41 migraciones). SECURITY DEFINER 65, anon 0.
+- Conteos sin cambios: pedidos 84, líneas 165, clientes 48, modelos 59, pagos 66, eventos de inventario 171. Sin residuos.
+
+**Web:**
+
+- `fd57a79` publicado en `main` y `dev/evalia-core` por avance rápido.
+- Vercel `dpl_FewsciRUi338W79LGNKGsEj1cZa7` READY en evalia-nine.vercel.app.
+- Medición (3 veces):
+  - `/`: LCP 0,99 s, CLS 0, 405 KB;
+  - `/catalogo`: LCP 1,40 s, CLS 0, 489 KB.
+- Sin errores en ejecución en la última hora.
