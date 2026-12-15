@@ -5,6 +5,7 @@
 import {readFileSync} from 'node:fs';
 export const WORKSPACE_MODULES=[
  'web/app/ui-common.jsx',
+ 'web/app/stock-now.jsx',
  'web/app/dashboard-panel.jsx',
  'web/app/day-summary.jsx',
  'web/app/catalog-rename.jsx',

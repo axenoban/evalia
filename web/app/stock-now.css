@@ -1,0 +1,90 @@
+/* «Stock ahora» (15-12-2026): primer bloque del Resumen. «Llegó hoy» resaltado en verde; «En tienda» por talla.
+   Prefijo ev-sn- para no chocar con «Cargar llegada» (ev-stock-row, ev-stock-totals, ev-stock-today). */
+.ev-stock-now{margin-bottom:14px}
+.ev-stock-now>.ev-zone-header{flex-wrap:wrap;row-gap:10px}
+.ev-sn-totals{display:flex;flex-wrap:wrap;align-items:center;gap:5px 6px;margin:3px 0 0}
+.ev-zone-heading .ev-sn-totals{font-size:12px;color:#6f5869}
+.ev-sn-totals>span:first-child{font-weight:700;color:#4b3446;margin-right:2px}
+.ev-sn-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:#fff;border:1px solid #ead7e2;font-size:11px;font-weight:700;color:#6b4a61}
+.ev-sn-chip b{color:#70425e;font-variant-numeric:tabular-nums}
+.ev-view-toggle{display:inline-flex;border:1px solid #e2cbd8;border-radius:999px;background:#fff;padding:2px}
+.ev-view-toggle button{appearance:none;border:0;background:transparent;min-height:36px;padding:6px 14px;border-radius:999px;font:inherit;font-size:12px;font-weight:750;color:#7a5370;cursor:pointer}
+.ev-view-toggle button[aria-pressed="true"]{background:#70425e;color:#fff}
+.ev-view-toggle button:focus-visible{outline:3px solid #b87b9a;outline-offset:2px}
+
+.ev-sn-body{display:grid;gap:16px;padding:14px 16px 16px}
+.ev-sn-today{border:2px solid #9fcdb4;background:var(--success-bg);border-radius:14px;padding:12px 12px 12px}
+.ev-sn-today.is-empty{border:1px dashed #b9d9c6;background:#f6fbf8;padding:10px 12px}
+.ev-sn-today h3,.ev-sn-store h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin:0 0 9px;font-family:var(--font-manrope),var(--font-dm-sans),sans-serif;font-size:15px;font-weight:800;letter-spacing:-.01em;color:#1f5d43}
+.ev-sn-today.is-empty h3{margin-bottom:4px}
+.ev-sn-store h3{color:#4b3446}
+.ev-sn-today h3 small,.ev-sn-store h3 small{font-family:var(--font-dm-sans),sans-serif;font-size:12px;font-weight:600;letter-spacing:0;color:#4c6b5b}
+.ev-sn-store h3 small{color:#8a7384}
+.ev-sn-empty{margin:0;font-size:13px;line-height:1.45;color:#4c6b5b}
+.ev-sn-group+.ev-sn-group{margin-top:14px}
+.ev-sn-group h4{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin:0 0 6px;font-size:13px;font-weight:800;color:#70425e}
+.ev-sn-group h4 small{font-size:11px;font-weight:600;color:#8a7384}
+.ev-sn-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:6px 10px}
+
+/* Dos líneas: el nombre a todo el ancho; debajo talla/llegada y la cantidad libre (el nombre no se corta en móvil). */
+.ev-sn-row{position:relative;display:grid;grid-template-columns:48px minmax(0,1fr) auto;grid-template-areas:"thumb name name" "thumb meta qty";align-items:center;column-gap:10px;row-gap:3px;min-height:62px;padding:6px 11px 6px 6px;border:1px solid #eee2ea;border-radius:12px;background:#fff;transition:border-color .15s,box-shadow .15s}
+.ev-sn-row:hover{border-color:#d9bccb;box-shadow:0 4px 12px #3a25341a}
+.ev-sn-row:has(.ev-card-stretch:focus-visible){outline:3px solid #ac688b;outline-offset:2px}
+.ev-sn-row.is-today{border-color:#a9d3bc}
+.ev-sn-row.is-blocked{background:#faf6f8}
+.ev-sn-thumb{grid-area:thumb;width:48px;height:48px;border-radius:9px;overflow:hidden;background:#f6eef3;display:block}
+.ev-sn-thumb .product-image{width:100%;height:100%;border-radius:0;object-fit:cover;object-position:center 22%}
+.ev-sn-thumb .product-fallback{gap:0}
+.ev-sn-thumb .product-fallback span{display:none}
+.ev-sn-thumb .ev-product-mark{width:26px;min-width:0}
+.ev-sn-main{display:contents}
+.ev-sn-name{grid-area:name;min-width:0;justify-self:stretch;text-align:left;font-size:14px;font-weight:750;line-height:1.3;color:#3d2a3a;white-space:nowrap}
+.ev-sn-meta{grid-area:meta;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 7px;font-size:11px;line-height:1.3;color:#806a7a}
+.ev-sn-meta .ev-recent-model{margin:0;padding:2px 6px}
+.ev-size-chip{white-space:nowrap;display:inline-block;padding:2px 7px;border-radius:6px;background:#f1e4ec;color:#70425e;font-weight:800;font-size:11px}
+.ev-today-chip{white-space:nowrap;display:inline-block;padding:2px 8px;border-radius:6px;background:var(--success);color:#fff;font-size:11px;font-weight:800;line-height:1.35}
+.ev-sn-qty{grid-area:qty;display:grid;justify-items:end;align-self:end;text-align:right;gap:1px}
+.ev-sn-qty strong{font-size:15px;font-weight:850;color:#2f2130;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ev-sn-row.is-today .ev-sn-qty strong{color:#1f5d43}
+.ev-sn-row.is-blocked .ev-sn-qty strong{color:#9a394e;font-size:13px}
+.ev-sn-qty small{font-size:11px;color:#8a7384;white-space:nowrap}
+.ev-sn-more{margin-top:4px;font-size:12px}
+
+.ev-photo-wrap .ev-carousel-buttons{justify-content:flex-end;padding:10px 16px 0}
+.ev-model-card.is-today{border-color:#9fcdb4;box-shadow:0 0 0 2px #cfe9da}
+.ev-model-details .ev-today-chip{align-self:flex-start;margin:3px 0 6px}
+
+/* «Para atender hoy» compacto: una franja con contadores que se despliega. */
+.ev-alerts.ev-alerts-compact{padding:10px 14px}
+.ev-alerts-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.ev-alerts-bar h2{margin:0;font-size:15px}
+.ev-alert-chips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px;flex:1 1 auto;min-width:0}
+.ev-alert-chip{min-height:36px;padding:6px 12px;border-radius:999px;border:1px solid #e6cfd6;background:#faf6f8;color:#4b3446;font:inherit;font-size:12px;font-weight:750;cursor:pointer}
+.ev-alert-chip-error{border-color:#ebb9c0;background:#fcf0f2;color:#8f2c3a}
+.ev-alert-chip-warning{border-color:#ecd3a8;background:#fdf6ec;color:#7d5418}
+.ev-alert-chip:hover{filter:brightness(.97)}
+.ev-alert-chip:focus-visible{outline:3px solid #b87b9a;outline-offset:2px}
+.ev-alerts-toggle{margin-left:auto;white-space:nowrap}
+.ev-alerts-detail{margin-top:10px}
+.ev-alerts-detail .ev-alert-list+.ev-alert-hidden-toggle{margin-top:8px}
+
+@media(max-width:740px){
+ .ev-sn-body{padding:12px 10px 12px;gap:14px}
+ .ev-sn-today{padding:10px 8px}
+ .ev-sn-list{grid-template-columns:1fr}
+ .ev-stock-now .ev-zone-actions{width:100%;justify-content:space-between}
+}
+@media(max-width:480px){
+ /* Teléfono: la cantidad baja a su propia línea para que la etiqueta de hoy no tape el precio. */
+ .ev-sn-row{grid-template-areas:"thumb name name" "thumb meta meta" "thumb qty qty"}
+ .ev-sn-qty{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:flex-start;gap:0 8px;text-align:left;align-self:center}
+}
+@media(max-width:390px){
+ .ev-sn-row{grid-template-columns:42px minmax(0,1fr) auto;column-gap:8px;padding-right:8px}
+ .ev-sn-thumb{width:42px;height:42px}
+ .ev-sn-name{font-size:13px}
+ .ev-sn-qty strong{font-size:14px}
+ .ev-sn-qty small{font-size:10px}
+ .ev-view-toggle button{padding:6px 11px}
+}
+@media(prefers-reduced-motion:reduce){.ev-sn-row{transition:none}}

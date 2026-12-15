@@ -68,12 +68,15 @@ test('dashboard prioriza dos indicadores, modelos y después las acciones y secc
  assert.match(dashboard,/label="Pedidos pendientes" value=\{activeOrders.length\}/);
  assert.match(dashboard,/label="Modelos con stock" value=\{modelsWithStock\}/);
  assert.match(dashboard,/countModelsWithStock\(activeModels,data.stock\)/);
- assert.match(dashboard,/const \[showOlder,setShowOlder\]=useState\(true\)/);
+ // 15-12-2026: «Stock ahora» va justo después de los indicadores, antes del botón, los avisos y el resumen del día.
+ assert.match(dashboard,/<StockNow models=\{activeModels\} stock=\{data\.stock\} hasModels=\{activeModels\.length>0\} onOpen=\{onStartOrder\}/);
  assert.doesNotMatch(dashboard,/description=|<p>Modelos recientes|<p>Compras confirmadas|<p>Declaraciones pendientes/);
- const kpi=dashboard.indexOf('ev-overview'),catalog=dashboard.indexOf('ev-zone ev-zone-catalog'),actions=dashboard.indexOf('ev-dashboard-actions'),support=dashboard.indexOf('ev-support-grid');
- assert.ok(kpi>=0&&kpi<catalog&&catalog<actions&&actions<support);
+ const at=text=>dashboard.indexOf(text);
+ const order=['ev-overview','<StockNow ','ev-dashboard-actions','<AlertsPanel ','<DaySummary ','<CatalogShare ','ev-support-grid'].map(at);
+ assert.ok(order.every((i,n)=>i>=0&&(n===0||i>order[n-1])),order.join(','));
+ assert.equal(componentSource('StockNow').includes('ev-zone ev-zone-catalog ev-stock-now'),true);
  assert.match(dashboard,/onClick=\{\(\)=>setTab\('booking'\)\}/);
- assert.match(dashboard,/onClick=\{\(\)=>setTab\('catalog'\)\}/);
+ assert.match(dashboard,/onManage=\{canManage\?\(\)=>setTab\('catalog'\):null\}/);
  assert.match(dashboard,/onClick=\{\(\)=>setTab\('orders'\)\}/);
  assert.match(dashboard,/onClick=\{\(\)=>setTab\('payments'\)\}/);
  assert.match(dashboard,/<Notice type="error">/);

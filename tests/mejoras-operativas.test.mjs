@@ -38,7 +38,8 @@ test('el resumen oculta los agotados',()=>{
  assert.equal(hasAvailableStock(m,undefined),false);
  assert.equal(hasAvailableStock({is_active:false},{available:5}),false);
  const page=workspaceSource();
- assert.match(page,/const sellableModels=activeModels\.filter\(m=>hasAvailableStock\(m,data\.stock\[m\.id\]\)\);/);
+ // «Stock ahora» (15-12-2026) arma sus filas solo con modelos que tienen prendas libres.
+ assert.match(readFileSync(new URL('../web/lib/stock-now.js',import.meta.url),'utf8'),/if\(!hasAvailableStock\(model,stock\)\)continue;/);
  assert.match(page,/Todos los modelos están agotados/);
 });
 

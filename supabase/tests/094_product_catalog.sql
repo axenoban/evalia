@@ -31,7 +31,8 @@ select ok((select not is_offered from public.model_colors where model_id='e21000
 select throws_ok($q$select public.create_evalia_order('e2100000-0000-4000-8000-000000000021','[{"modelId":"e2100000-0000-4000-8000-000000000041","dozens":1,"extraColorIds":["e2100000-0000-4000-8000-000000000031"]}]','e2100000-0000-4000-8000-000000000063')$q$,'23514',null,'withdrawn color cannot be used in new order');
 select lives_ok($q$select public.save_evalia_color('e2100000-0000-4000-8000-000000000031','QA Azul corregido','#112233',false,(select updated_at from public.colors where id='e2100000-0000-4000-8000-000000000031'),'e2100000-0000-4000-8000-000000000074')$q$,'inactive historical color can be corrected');
 select is((select color_name_snapshot from public.order_extra_colors where model_id='e2100000-0000-4000-8000-000000000041'),'QA Azul original','historic color unaffected');
-select is(public.get_evalia_stock_batch(array['e2100000-0000-4000-8000-000000000041']::uuid[])->'e2100000-0000-4000-8000-000000000041',public.get_model_stock('e2100000-0000-4000-8000-000000000041'),'batch equals canonical RPC');
+-- 15-12-2026: el lote suma «arrived_today» (Stock ahora); el resto es idéntico a la función canónica.
+select is((public.get_evalia_stock_batch(array['e2100000-0000-4000-8000-000000000041']::uuid[])->'e2100000-0000-4000-8000-000000000041')-'arrived_today',public.get_model_stock('e2100000-0000-4000-8000-000000000041'),'batch equals canonical RPC');
 select lives_ok($q$select public.archive_evalia_model(id,updated_at) from public.models where id='e2100000-0000-4000-8000-000000000041'$q$,'archive model');
 select lives_ok($q$select public.reactivate_evalia_product(id,24,updated_at,'e2100000-0000-4000-8000-000000000075') from public.models where id='e2100000-0000-4000-8000-000000000041'$q$,'reactivate with explicit verified stock');
 select is((select is_active from public.models where id='e2100000-0000-4000-8000-000000000041'),true,'active again');

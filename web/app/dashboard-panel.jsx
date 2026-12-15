@@ -1,39 +1,23 @@
 'use client';
-// Sección «Resumen»: indicadores, avisos para atender hoy y modelos con stock.
+// Sección «Resumen»: indicadores, «Stock ahora» (primero, 15-12-2026), avisos compactos y secciones de apoyo.
 
-import {useCallback,useEffect,useRef,useState} from 'react';
+import {useEffect,useState} from 'react';
 import {dismissAlert,loadAlertDismissals,loadAlerts,restoreAlerts} from '../lib/api.js';
 import {alertItems,splitDismissed} from '../lib/customer-insights.js';
 import {UiIcon} from './brand.jsx';
-import {countModelsWithStock,formatAvailableDozens,formatModelDozenPrice,hasAvailableStock,isRecentModel,prioritizeModels,recentLabel} from '../lib/dashboard-presentation.js';
+import {countModelsWithStock,prioritizeModels} from '../lib/dashboard-presentation.js';
 import {deliveryLabel} from '../lib/delivery.js';
 import {inventoryTotals} from '../lib/domain.js';
-import {Empty,Notice,ProductImage,SectionHead,SummaryCard,displayDate,rup} from './ui-common.jsx';
+import {Empty,Notice,SectionHead,SummaryCard,displayDate,rup} from './ui-common.jsx';
 import {CatalogShare} from './catalog-share.jsx';
 import {DaySummary} from './day-summary.jsx';
+import {StockNow} from './stock-now.jsx';
 
-function DashboardProductCard({model,stock,badge,onOpen}){
- const blocked=Boolean(stock?.blocked);
- const available=Number(stock?.available??0);
- const exhausted=!blocked&&available===0;
- return <article className={'ev-model-card'+(blocked?' ev-model-blocked':exhausted?' ev-model-exhausted':'')}>
-  <div className="ev-model-photo">
-   <ProductImage model={model} large/>
-   {blocked&&<span className="ev-model-photo-status">En revisión</span>}
-   {exhausted&&<span className="ev-model-photo-status">Sin existencias</span>}
-  </div>
-  <div className="ev-model-details">
-   <h3 title={model.name}><button type="button" className="ev-card-stretch" onClick={()=>onOpen(model)} aria-label={(blocked||exhausted?'Ver en productos: ':'Nuevo pedido con ')+model.name}>{model.name}</button></h3>
-   {badge&&<span className={'ev-recent-model'+(badge==='Stock nuevo'?' ev-restocked-model':'')}>{badge}</span>}
-   <span className="ev-stock-caption">Stock disponible</span>
-   <strong className="ev-stock-count">{blocked?'En revisión':formatAvailableDozens(stock?.available??0)}</strong>
-   <span className="ev-model-price">{formatModelDozenPrice(model.price_dozen_bs)}</span>
-  </div>
- </article>;
-}
 // E3-09/10: alertas operativas calculadas en la base (una consulta). Si no hay nada que atender no ocupa espacio.
+// 15-12-2026: franja con contadores que se despliega, para que «Stock ahora» quede a la vista.
 function AlertsPanel({version,setTab,onOpenOrder,canManage}){
  const [alerts,setAlerts]=useState(null),[dismissals,setDismissals]=useState(null),[showHidden,setShowHidden]=useState(false),[working,setWorking]=useState(false),[hint,setHint]=useState('');
+ const [open,setOpen]=useState(false);
  useEffect(()=>{let live=true;Promise.all([loadAlerts(),loadAlertDismissals().catch(()=>null)]).then(([a,d])=>{if(live){setAlerts(a);setDismissals(d);}}).catch(()=>{if(live)setAlerts(null);});return ()=>{live=false;};},[version]);
  const items=alertItems(alerts,{canManage});
  const {visible,hidden,stale,shrink}=splitDismissed(items,dismissals);
@@ -66,39 +50,26 @@ function AlertsPanel({version,setTab,onOpenOrder,canManage}){
      <button type="button" className="ev-alert-dismiss" disabled={working} onClick={()=>dismiss(item)} title="Ocultar hasta que el aviso cambie">✓ Atendido</button>)}
    </div>
   </li>;
- return <section className="ev-alerts" aria-labelledby="ev-alerts-heading">
-  <h2 id="ev-alerts-heading">🔔 Para atender hoy</h2>
-  {visible.length?<ul className="ev-alert-list">{visible.map(item=>row(item,false))}</ul>:<p className="small-note">Todo atendido por ahora.</p>}
-  {hidden.length>0&&<button type="button" className="ev-alert-hidden-toggle" aria-expanded={showHidden} onClick={()=>setShowHidden(v=>!v)}>
-   {showHidden?'Ocultar atendidos':'Ver '+hidden.length+' aviso(s) atendido(s)'}</button>}
-  {showHidden&&hidden.length>0&&<ul className="ev-alert-list">{hidden.map(item=>row(item,true))}</ul>}
+ return <section className={'ev-alerts ev-alerts-compact'+(open?' is-open':'')} aria-labelledby="ev-alerts-heading">
+  <div className="ev-alerts-bar">
+   <h2 id="ev-alerts-heading">🔔 Para atender hoy</h2>
+   {visible.length?<ul className="ev-alert-chips">{visible.map(item=><li key={item.key}>
+     <button type="button" className={'ev-alert-chip ev-alert-chip-'+item.tone} onClick={()=>setTab(item.tab)}>{item.title}</button></li>)}</ul>:
+    <span className="small-note">Todo atendido por ahora.</span>}
+   <button type="button" className="ev-section-link ev-alerts-toggle" aria-expanded={open} aria-controls="ev-alerts-detail" onClick={()=>setOpen(v=>!v)}>
+    {open?'Ocultar detalle':'Ver detalle'} <span aria-hidden="true">{open?'▴':'▾'}</span></button>
+  </div>
+  {open&&<div id="ev-alerts-detail" className="ev-alerts-detail">
+   {visible.length>0&&<ul className="ev-alert-list">{visible.map(item=>row(item,false))}</ul>}
+   {hidden.length>0&&<button type="button" className="ev-alert-hidden-toggle" aria-expanded={showHidden} onClick={()=>setShowHidden(v=>!v)}>
+    {showHidden?'Ocultar atendidos':'Ver '+hidden.length+' aviso(s) atendido(s)'}</button>}
+   {showHidden&&hidden.length>0&&<ul className="ev-alert-list">{hidden.map(item=>row(item,true))}</ul>}
+  </div>}
   {hint&&<p role="status" className="small-note">{hint}</p>}
  </section>;
 }
 function Dashboard({data,setTab,onStartOrder,onOpenOrder,canManage=true}){
- const now=Date.now();
- const activeModels=prioritizeModels(data.models,now,data.stock);
- // El resumen muestra solo modelos con prendas libres; los agotados siguen en Productos.
- const sellableModels=activeModels.filter(m=>hasAvailableStock(m,data.stock[m.id]));
- const recentModels=sellableModels.filter(m=>isRecentModel(m,now,data.stock[m.id]));
- const [showOlder,setShowOlder]=useState(true);
- const visibleModels=recentModels.length&&!showOlder?recentModels:sellableModels;
- const trackRef=useRef(null);
- const [trackEdges,setTrackEdges]=useState({prev:false,next:false});
- const updateTrackEdges=useCallback(()=>{
-  const el=trackRef.current;
-  if(!el)return;
-  setTrackEdges({prev:el.scrollLeft>2,next:el.scrollLeft+el.clientWidth<el.scrollWidth-2});
- },[]);
- useEffect(()=>{
-  updateTrackEdges();
-  window.addEventListener('resize',updateTrackEdges);
-  return ()=>window.removeEventListener('resize',updateTrackEdges);
- },[updateTrackEdges,visibleModels.length]);
- const shiftModels=direction=>{
-  const el=trackRef.current;
-  if(el)el.scrollBy({left:direction*Math.max(220,el.clientWidth*.72),behavior:'smooth'});
- };
+ const activeModels=prioritizeModels(data.models,Date.now(),data.stock);
  const totals=inventoryTotals(data.stock);
  const modelsWithStock=countModelsWithStock(activeModels,data.stock);
  const activeOrders=data.orders.filter(o=>o.status==='active'&&!o.archived_at)
@@ -116,34 +87,14 @@ function Dashboard({data,setTab,onStartOrder,onOpenOrder,canManage=true}){
    <SummaryCard symbol="▧" label="Modelos con stock" value={modelsWithStock}/>
   </div>
   {blocked.length>0&&<Notice type="error">{blocked.length} modelo(s) están en revisión y no admiten nuevos pedidos.</Notice>}
+  {/* «Stock ahora» va primero: lo que llegó hoy se puede alistar al instante (el resto está en tienda). */}
+  <StockNow models={activeModels} stock={data.stock} hasModels={activeModels.length>0} onOpen={onStartOrder}
+   onManage={canManage?()=>setTab('catalog'):null}/>
+  <div className="ev-dashboard-actions"><button className="button button-primary" onClick={()=>setTab('booking')}>＋ Nuevo pedido</button></div>
   <AlertsPanel version={data.loadedAt||data.orders.length+':'+data.payments.length} setTab={setTab} onOpenOrder={onOpenOrder} canManage={canManage}/>
   {canManage&&<DaySummary version={data.loadedAt}/>}
   <CatalogShare onOpenCustomers={canManage?()=>setTab('customers'):null}/>
 
-  <section className="ev-zone ev-zone-catalog" aria-labelledby="ev-models-heading">
-   <header className="ev-zone-header">
-    <div className="ev-zone-heading"><span className="ev-zone-icon" aria-hidden="true"><UiIcon name="catalog"/></span>
-     <div><h2 id="ev-models-heading">Modelos y stock disponible</h2></div>
-    </div>
-    <div className="ev-zone-actions">
-     {canManage&&<button type="button" className="ev-section-link" onClick={()=>setTab('catalog')}>Administrar productos <span aria-hidden="true">→</span></button>}
-     {recentModels.length>0&&sellableModels.length>recentModels.length&&<button type="button" className="ev-section-link" aria-pressed={showOlder} onClick={()=>setShowOlder(v=>!v)}>{showOlder?'Solo nuevos':'Ver anteriores (' + (sellableModels.length-recentModels.length)+')'}</button>}
-     {visibleModels.length>0&&<div className="ev-carousel-buttons" aria-label="Desplazar modelos">
-      <button type="button" aria-label="Ver modelos anteriores" disabled={!trackEdges.prev} onClick={()=>shiftModels(-1)}>‹</button>
-      <button type="button" aria-label="Ver más modelos" disabled={!trackEdges.next} onClick={()=>shiftModels(1)}>›</button>
-     </div>}
-    </div>
-   </header>
-   {visibleModels.length?
-    <div ref={trackRef} className="ev-model-track" role="region" tabIndex={0}
-       aria-label="Carrusel de modelos y disponibilidad" onScroll={updateTrackEdges}>
-     {visibleModels.map(m=><DashboardProductCard key={m.id} model={m} stock={data.stock[m.id]} badge={recentLabel(m,now,data.stock[m.id])} onOpen={onStartOrder}/>)}
-    </div>:
-    activeModels.length?<Empty title="Todos los modelos están agotados" detail="Cuando agregues prendas en Productos, el modelo vuelve a aparecer aquí como «Stock nuevo»."/>:
-    <Empty title="Aún no hay modelos" detail="Registra un modelo y su inventario desde Productos."/>}
-  </section>
-
-  <div className="ev-dashboard-actions"><button className="button button-primary" onClick={()=>setTab('booking')}>＋ Nuevo pedido</button></div>
   {activeLegacy.length>0&&<div className="legacy-alert" role="status">
     <strong>Compromisos anteriores pendientes: {activeLegacy.length}</strong>
     <span>{rup(totals.reserved)} prendas siguen apartadas por registros antiguos. No se crean más apartados. Consulta esos casos en Pedidos.</span>
