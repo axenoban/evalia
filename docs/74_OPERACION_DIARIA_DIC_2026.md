@@ -61,3 +61,19 @@ Recorre, con un administrador temporal y el propietario de QA:
 - resumen del día, comparado contra una línea base porque QA puede tener datos;
 - costo, ganancia y ritmo de venta;
 - el administrador no ve costos.
+
+## Resultado en producción (`2b78769`, 15-12-2026)
+
+- PR [axenoban/evalia#43](https://github.com/axenoban/evalia/pull/43): CI en verde (node, next y postgres con pgTAP 106 y 090).
+- QA: migración aplicada y `scripts/qa-flujo-diario.sql` en 14/14 OK, sin restos.
+- Respaldo previo: `evalia_respaldo_20261215_v18` (38 tablas, 2.341 filas, metadatos de Storage incluidos).
+- Ensayo en producción dentro de una transacción revertida: migración y flujo diario en 14/14 OK.
+- Migraciones 39 → 40.
+- SECURITY DEFINER 65, ninguna ejecutable por `anon`.
+- `model_costs` con RLS.
+- Conteos de datos sin cambios: 84 pedidos, 165 líneas, 48 clientes, 59 modelos, 66 avisos de pago, 171 movimientos de inventario.
+- Reservas antiguas vigentes: 0, así que cada carga se ahorra 3 lecturas.
+- Medición (mediana de 3):
+  - `/`: LCP 1,06 s, CLS 0, 402 KB.
+  - `/catalogo`: LCP 1,50 s, CLS 0, 488 KB.
+- Sin errores de ejecución en Vercel tras publicar.
