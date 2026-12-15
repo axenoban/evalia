@@ -7,6 +7,7 @@ import {buildOrderWhatsAppMessage} from '../lib/order-whatsapp.js';
 import {formatAvailableDozens} from '../lib/dashboard-presentation.js';
 import {centsFromBs,formatBs,portionBreakdown,portionQuantity,quantityBreakdown,subtotalCents} from '../lib/domain.js';
 import {ColorChip,ProductImage,QuickOptions,displayDate,paymentStatusLabels} from './ui-common.jsx';
+import {paymentMethodLabel} from '../lib/payment-method.js';
 
 function ExtraColorSummary({ids=[],colors}){
  if(!ids.length)return null;
@@ -121,7 +122,7 @@ function LineComposition({line,colors,compact=false}){
 function PaymentHistory({items=[],compact=false}){
  return items.length?<div className={'payment-history '+(compact?'compact':'')}>
   {items.map(p=><div key={p.id} className="payment-history-line">
-   <span>{formatBs(centsFromBs(p.amount_bs))} · {displayDate(p.created_at)}</span>
+   <span>{formatBs(centsFromBs(p.amount_bs))} · {paymentMethodLabel(p)} · {displayDate(p.created_at)}</span>
    <strong className={'pay-state pay-'+p.status}>{paymentStatusLabels[p.status]||p.status}</strong>
    {p.public_note&&<small>{p.public_note}</small>}
   </div>)}

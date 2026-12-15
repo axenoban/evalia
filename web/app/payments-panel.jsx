@@ -7,6 +7,7 @@ import {ListPager,RecordListControls,useRecordList} from './record-list-controls
 import {useConfirmation} from './confirmation-dialog.jsx';
 import {centsFromBs,formatBs} from '../lib/domain.js';
 import {Empty,Field,SectionHead,displayDate,paymentStatusLabels,uuid} from './ui-common.jsx';
+import {paymentMethodLabel} from '../lib/payment-method.js';
 
 function QrAdmin({settings,onSave,busy,canManage=true}){
  const [file,setFile]=useState(null),[verified,setVerified]=useState(false);
@@ -89,7 +90,7 @@ function PaymentReview({data,onReview,onSaveQr,busy,canManageQr}){
    const customer=data.customers.find(c=>c.id===(order?.customer_id||res?.customer_id));
    return <article className="record" key={p.id}>
     <header className="record-head"><div><h3>{customer?.name||'Cliente'} · {formatBs(centsFromBs(p.amount_bs))}</h3>
-      <small>{order?'Pedido':'Compromiso anterior'} · {displayDate(p.created_at)} · {p.origin==='client'?'Aviso del cliente':'Registrado por administración'}</small></div>
+      <small>{order?'Pedido':'Compromiso anterior'} · {displayDate(p.created_at)} · {p.origin==='client'?'Aviso del cliente':'Registrado por administración'} · {paymentMethodLabel(p)}</small></div>
       <span className={'pay-state pay-'+p.status}>{paymentStatusLabels[p.status]||p.status}</span></header>
     <p className="small-note">{p.note||'Sin observación inicial'}</p>
     {p.receipt_path&&<button type="button" className="button button-outline" onClick={async()=>{

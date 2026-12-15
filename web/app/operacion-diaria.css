@@ -1,0 +1,93 @@
+/* Operación diaria (15-12-2026): medio de pago, listos sin recoger, «Por enviar», llegada y conteo,
+   resumen del día, ganancia y ritmo de venta, búsqueda única. Usa los tokens de globals.css. */
+
+/* Medio de pago */
+.ev-payment-method .ev-fixed-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ev-next-step-actions .ev-payment-method{margin:0 0 4px}
+
+/* Listos sin recoger */
+.ev-ready-age{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:750;color:var(--success);background:var(--success-bg);border-radius:999px;padding:2px 8px;width:max-content}
+.ev-ready-age.is-late{color:var(--warn);background:var(--warn-bg)}
+.ev-ready-age.is-late::before{content:'⚠';font-size:10px}
+.ev-ready-notify{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+
+/* Por enviar */
+.ev-ship-orders{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px}
+.ev-ship-orders li{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--ink);border-top:1px dashed var(--border);padding-top:4px}
+.ev-ship-orders small{color:var(--ink-soft);text-align:right}
+
+/* Cargar llegada / Conteo de feria */
+.ev-stock-tool{display:grid;gap:12px}
+.ev-stock-tool-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px}
+.ev-stock-tool-head h2{margin:0 0 4px;font-size:18px}
+.ev-stock-tool-filters{display:grid;gap:8px}
+.ev-stock-rows{display:grid;gap:6px;max-height:min(60vh,640px);overflow:auto;padding-right:2px}
+.ev-stock-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 14px;border:1px solid var(--border);border-radius:12px;padding:8px 12px;background:#fdfbfc}
+.ev-stock-row.has-value{border-color:var(--plum);background:var(--blush)}
+.ev-stock-row-name{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 220px}
+.ev-stock-row-name strong{font-size:14px;color:var(--ink);overflow-wrap:anywhere}
+.ev-stock-row-name small{font-size:12px;color:var(--ink-soft)}
+.ev-stock-row-inputs{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px}
+.ev-stock-row-inputs label{display:grid;gap:2px;font-size:11px;font-weight:700;color:var(--ink-soft)}
+.ev-stock-row-inputs input{width:76px;min-height:40px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;text-align:right;font-variant-numeric:tabular-nums;background:#fff}
+.ev-stock-row-inputs .ev-stock-cost input{width:92px}
+.ev-stock-row-result{font-size:12px;font-weight:750;color:var(--plum);min-width:120px;align-self:center}
+.ev-stock-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;position:sticky;bottom:0;background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px 12px;box-shadow:var(--shadow)}
+.ev-stock-totals>div{display:grid;gap:2px}
+.ev-stock-totals span{font-size:11px;font-weight:750;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.02em}
+.ev-stock-totals strong{font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
+.ev-stock-totals small{font-size:12px;color:var(--ink-soft)}
+.ev-stock-total-main strong{color:var(--plum);font-size:18px}
+.ev-stock-today{font-size:13px;color:var(--ink);background:var(--success-bg);border-radius:10px;padding:8px 12px}
+.ev-stock-today small{display:block;color:var(--ink-soft);margin-top:2px}
+
+/* Resumen del día */
+.ev-day-summary{margin:12px 0;border:1px solid var(--border);border-radius:14px;background:#fff}
+.ev-day-summary>summary{list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:12px 14px;cursor:pointer;min-height:48px}
+.ev-day-summary>summary::-webkit-details-marker{display:none}
+.ev-day-summary[open] .ev-prep-chevron{transform:rotate(180deg)}
+.ev-day-summary-body{padding:0 14px 14px;border-top:1px solid var(--border)}
+.ev-day-summary-tools{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin:12px 0}
+.ev-day-summary-date{margin:0 0 8px;font-weight:750;color:var(--ink);text-transform:capitalize}
+.ev-day-summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin:0}
+.ev-day-card{border:1px solid var(--border);border-radius:12px;padding:10px 12px;background:#fdfbfc;min-width:0}
+.ev-day-card dt{font-size:11px;font-weight:750;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.02em}
+.ev-day-card dd{margin:4px 0 0;display:grid;gap:2px}
+.ev-day-card dd strong{font-size:18px;color:var(--ink);font-variant-numeric:tabular-nums}
+.ev-day-card dd small{font-size:12px;color:var(--ink-soft)}
+.ev-day-card ul{margin:4px 0 0;padding-left:16px;font-size:12px;color:var(--ink)}
+.ev-day-payments{border-color:var(--plum)}
+.ev-day-payments dd strong{color:var(--plum)}
+
+/* Clientes en riesgo (movido desde los avisos) */
+.ev-risk-notice{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:8px 0;font-size:13px;color:var(--warn);background:var(--warn-bg);border-radius:10px;padding:8px 12px}
+
+/* Estadísticas: ganancia y ritmo */
+.ev-stat-grid-wide{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ev-stat-profit .ev-stat-big{color:var(--success)}
+.ev-stat-missing{color:var(--warn)}
+.ev-stat-velocity h3{font-size:13px;margin:12px 0 4px;color:var(--ink)}
+.ev-stat-velocity td small{color:var(--ink-soft);margin-left:4px}
+.ev-idle-list{margin:0;padding-left:16px;font-size:13px;display:grid;gap:3px}
+
+/* Búsqueda única (solo PC) */
+.ev-global-search{position:relative;flex:1 1 auto;max-width:420px;margin:0 16px}
+.ev-global-search .search{margin:0}
+.ev-global-search input{width:100%}
+.ev-global-results{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:40;background:#fff;border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);padding:6px;max-height:70vh;overflow:auto}
+.ev-global-results ul{list-style:none;margin:0;padding:0}
+.ev-gs-heading{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:8px 8px 4px}
+.ev-global-results button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;border:0;background:none;text-align:left;padding:7px 8px;border-radius:8px;color:var(--ink)}
+.ev-global-results button.is-active,.ev-global-results button:hover{background:var(--blush)}
+.ev-global-results button small{font-size:11px;color:var(--ink-soft)}
+.ev-global-results>.small-note{margin:6px 8px}
+
+@media(max-width:999px){
+ .ev-global-search{display:none}
+ .ev-stat-grid-wide{grid-template-columns:1fr}
+}
+@media(max-width:620px){
+ .ev-stock-row-inputs input{width:64px}
+ .ev-stock-row-result{min-width:0}
+ .ev-stock-totals{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

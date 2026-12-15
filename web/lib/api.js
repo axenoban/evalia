@@ -154,6 +154,13 @@ export async function adjustStock({modelId,operation,units,version,requestId}){
     p_expected_version:version,p_request_id:requestId
   }),'Ajustar stock');
 }
+// Llegada de mercadería o conteo de feria: varios modelos en una sola operación (todo o nada).
+// items: [{modelId,operation:'add'|'set_available',units,version,requestId}]
+export async function adjustStockBatch(items){
+  return unwrap(await client().rpc('adjust_evalia_inventory_batch',{p_items:items.map(i=>({
+    model_id:i.modelId,operation:i.operation,units:i.units,expected_version:i.version,request_id:i.requestId
+  }))}),'Guardar stock');
+}
 export async function createOrder(customerId,lines,requestId,delivery){
  const result=await client().rpc('create_evalia_order_delivery',{
   p_customer_id:customerId,p_lines:lines,p_request_id:requestId,
@@ -181,12 +188,14 @@ export async function confirmReservation(reservationId,requestId){
   }),'Convertir reserva');
 }
 
-/** Declarar dinero informado sin aprobarlo ni modificar el saldo. */
-export async function reportPayment({orderId,amount,requestId,note=null}){
+export const PAYMENT_METHODS=['cash','qr','transfer'];
+const requireMethod=method=>{if(!PAYMENT_METHODS.includes(method))throw new Error('Elige el medio de pago: efectivo, QR o transferencia.');};
+/** Declarar dinero informado sin aprobarlo ni modificar el saldo. El medio de pago es obligatorio. */
+export async function reportPayment({orderId,amount,requestId,method,note=null}){
  if(!orderId)throw new Error('Solo se registran avisos de pago de pedidos confirmados.');
- return unwrap(await client().rpc('report_evalia_payment',{
-  p_reservation_id:null,p_order_id:orderId,
-  p_amount:amount,p_request_id:requestId,p_note:note||null
+ requireMethod(method);
+ return unwrap(await client().rpc('report_evalia_payment_with_method',{
+  p_order_id:orderId,p_amount:amount,p_request_id:requestId,p_method:method,p_note:note||null
  }),'Registrar declaración de pago');
 }
 export async function reviewPayment({reportId,action,requestId,note=null}){
@@ -194,10 +203,12 @@ export async function reviewPayment({reportId,action,requestId,note=null}){
   p_report_id:reportId,p_action:action,p_request_id:requestId,p_note:note||null
  }),'Verificar pago');
 }
-/** Pago y/o entrega total confirmados por administrador, operación única e idempotente. */
-export async function quickCheckout({orderId,action,requestId,note=null,moneyReceived=false,goodsDelivered=false}){
- return unwrap(await client().rpc('quick_evalia_checkout',{
-  p_order_id:orderId,p_action:action,p_request_id:requestId,p_note:note||null,
+/** Pago y/o entrega total confirmados por administrador, operación única e idempotente.
+ * Cobrar exige medio de pago; la entrega sola no lo lleva. */
+export async function quickCheckout({orderId,action,requestId,method=null,note=null,moneyReceived=false,goodsDelivered=false}){
+ if(action==='deliver')method=null;else requireMethod(method);
+ return unwrap(await client().rpc('quick_evalia_checkout_with_method',{
+  p_order_id:orderId,p_action:action,p_request_id:requestId,p_method:method,p_note:note||null,
   p_money_received:moneyReceived,p_goods_delivered:goodsDelivered
  }),'Registrar cobro/entrega express');
 }
@@ -312,6 +323,16 @@ export async function saveRealQr(file,verified,requestId,db=client()){
 export async function loadOwnerStats(lower,upper,sizeGroup=''){
   return unwrap(await client().rpc('get_evalia_owner_stats',{p_from:lower,p_to:upper,...(sizeGroup?{p_size_group:sizeGroup}:{})}),'Estadísticas');
 }
+// Costo por docena: solo el propietario lo lee (RLS) y lo escribe (servidor). Para otros roles devuelve un mapa vacío.
+export async function loadModelCosts(){
+  const {data,error}=await client().from('model_costs').select('model_id,cost_dozen_bs,updated_at');
+  if(error){if(['42P01','PGRST205'].includes(error.code))return new Map();throw new Error('Costos: '+error.message);}
+  return new Map((data||[]).map(r=>[r.model_id,Number(r.cost_dozen_bs)]));
+}
+// items: [{modelId,costDozen}] — costDozen null borra el costo.
+export async function setModelCosts(items){
+  return unwrap(await client().rpc('set_evalia_model_costs',{p_items:items.map(i=>({model_id:i.modelId,cost_dozen:i.costDozen}))}),'Guardar costos');
+}
 export async function exportOwnerOrders(lower,upper){
   return unwrap(await client().rpc('evalia_excel_report',{p_from:lower,p_to:upper}),'Exportación');
 }
@@ -327,6 +348,10 @@ export async function loadCustomerHistory(customerId){
  const {data,error}=await client().rpc('get_evalia_customer_history',{p_customer_id:customerId});
  if(error)throw new Error('Historial del cliente: '+error.message);
  return data||[];
+}
+// Resumen del día (cierre de caja): solo lectura, administradores. day: 'YYYY-MM-DD' o null para hoy.
+export async function loadDaySummary(day=null){
+ return unwrap(await client().rpc('get_evalia_day_summary',day?{p_day:day}:{}),'Resumen del día');
 }
 export async function loadAlerts(){
  const {data,error}=await client().rpc('get_evalia_alerts');

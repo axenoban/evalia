@@ -10,6 +10,7 @@ import {deliveryLabel} from '../lib/delivery.js';
 import {inventoryTotals} from '../lib/domain.js';
 import {Empty,Notice,ProductImage,SectionHead,SummaryCard,displayDate,rup} from './ui-common.jsx';
 import {CatalogShare} from './catalog-share.jsx';
+import {DaySummary} from './day-summary.jsx';
 
 function DashboardProductCard({model,stock,badge,onOpen}){
  const blocked=Boolean(stock?.blocked);
@@ -116,6 +117,7 @@ function Dashboard({data,setTab,onStartOrder,onOpenOrder,canManage=true}){
   </div>
   {blocked.length>0&&<Notice type="error">{blocked.length} modelo(s) están en revisión y no admiten nuevos pedidos.</Notice>}
   <AlertsPanel version={data.loadedAt||data.orders.length+':'+data.payments.length} setTab={setTab} onOpenOrder={onOpenOrder} canManage={canManage}/>
+  {canManage&&<DaySummary version={data.loadedAt}/>}
   <CatalogShare onOpenCustomers={canManage?()=>setTab('customers'):null}/>
 
   <section className="ev-zone ev-zone-catalog" aria-labelledby="ev-models-heading">

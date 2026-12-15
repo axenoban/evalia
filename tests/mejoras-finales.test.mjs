@@ -71,18 +71,17 @@ test('segmentos y textos de frecuencia',()=>{
  assert.equal(daysLabel(12),'Último pedido hace 12 días');
 });
 
-test('alertas ordenadas por urgencia y adaptadas al rol',()=>{
+test('alertas ordenadas por urgencia y adaptadas al rol (15-12-2026: solo lo urgente)',()=>{
  const alerts={overdue:{count:2,amount:350.5,items:[{order_id:'o1',customer:'Ana',days:9,pending:200}]},payments_to_review:3,unprepared:1,
   link_requests:2,low_stock:[{name:'Blusa',size:'M',available:6}],out_of_stock:4,customers_at_risk:5};
  const all=alertItems(alerts);
- assert.deepEqual(all.map(a=>a.key),['overdue','payments','unprepared','links','low','out','risk']);
+ // Stock bajo/agotado → Productos; enlaces pedidos y clientes en riesgo → Clientes.
+ assert.deepEqual(all.map(a=>a.key),['overdue','payments','unprepared']);
  assert.equal(all[0].tone,'error');
  assert.equal(all[0].orders.length,1);
  assert.match(all[0].detail,/Bs 350,5/);
- assert.match(all.find(a=>a.key==='low').detail,/Blusa M \(6\)/);
  const seller=alertItems(alerts,{canManage:false});
- assert.ok(!seller.some(a=>a.key==='payments'||a.key==='links'),'el vendedor no ve avisos de administración');
- assert.ok(seller.filter(a=>a.key==='low'||a.key==='out').every(a=>a.tab==='home'));
+ assert.deepEqual(seller.map(a=>a.key),['overdue','unprepared'],'el vendedor no ve avisos de administración');
  assert.deepEqual(alertItems(null),[]);
  assert.deepEqual(alertItems({overdue:{count:0},low_stock:[]}),[]);
 });

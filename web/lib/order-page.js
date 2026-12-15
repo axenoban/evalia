@@ -5,7 +5,7 @@ import {BOARD_ID_LIMIT,FILTERS_BY_VIEW,TEST_ARCHIVE_PATTERN} from './order-board
 
 export const ORDER_COLUMNS='id,customer_id,status,origin_reservation_id,confirmed_at,fulfillment_method,shipping_destination,recipient_name,recipient_phone,fulfillment_updated_at,archived_at,archive_reason,prepared_at,prepared_groups,preparation_version,revision';
 const LINE_COLUMNS='id,order_id,model_id,quantity,dozen_count,extra_units,price_dozen_bs,subtotal_bs,model_name_snapshot,size_label_snapshot';
-const PAYMENT_COLUMNS='id,request_id,order_id,reservation_id,amount_bs,status,origin,note,public_note,receipt_path,created_at,approved_at';
+const PAYMENT_COLUMNS='id,request_id,order_id,reservation_id,amount_bs,status,origin,method,note,public_note,receipt_path,created_at,approved_at';
 const CUSTOMER_COLUMNS='id,name,whatsapp,delivery_preference,shipping_destination,created_at,updated_at';
 
 export function dateBounds(range){

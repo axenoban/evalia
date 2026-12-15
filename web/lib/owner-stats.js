@@ -106,3 +106,20 @@ export function excelSeriesRows(stats){
  return (stats.series||[]).map((s,i)=>[s.bucket,Number(s.orders),Number(s.orders_amount),Number(s.payments_amount),stacks[i].M,stacks[i].XL,stacks[i].OTRAS,Number(s.physical_units)]);
 }
 export const dozensLabel=units=>{const n=Number(units)||0;const d=Math.floor(n/12),r=n%12;return d+(r?' doc. + '+r:' doc.');};
+// Ganancia estimada (15-12-2026): ingresos de modelos con costo por docena cargado menos ese costo.
+// Los modelos sin costo se informan aparte y no entran en el margen.
+export function profitSummary(profit){
+ if(!profit)return null;
+ const revenue=Number(profit.revenue)||0,cost=Number(profit.cost)||0,gain=Math.round((revenue-cost)*100)/100;
+ return {revenue,cost,gain,margin:revenue>0?Math.round(gain/revenue*1000)/10:null,units:Number(profit.units)||0,
+  missingUnits:Number(profit.units_without_cost)||0,missingAmount:Number(profit.amount_without_cost)||0,
+  missingModels:Number(profit.models_without_cost)||0,models:Array.isArray(profit.models)?profit.models:[]};
+}
+// Ritmo de venta: prendas por día desde que el modelo está a la venta en el periodo, y días estimados para agotar lo libre.
+export function daysLeftLabel(row){
+ if(Number(row?.available)<=0)return 'Agotado';
+ const d=row?.days_left;
+ if(d===null||d===undefined)return '—';
+ return d<=1?'≈ 1 día':'≈ '+d+' días';
+}
+export const perDayLabel=v=>{const n=Number(v)||0;return (n>=10?Math.round(n):n.toFixed(1).replace('.',','))+' / día';};

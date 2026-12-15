@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useMemo,useState} from 'react';
 import {loadOwnerStats,exportOwnerOrders} from '../lib/api.js';
-import {STATS_PRESETS,STATS_SIZE_GROUPS,STACK_GROUPS,statsRange,previousRange,changeLabel,sizeGroupTotals,sizeGroupLabel,seriesBySizeGroup,dozensLabel,barScale} from '../lib/owner-stats.js';
+import {STATS_PRESETS,STATS_SIZE_GROUPS,STACK_GROUPS,statsRange,previousRange,changeLabel,sizeGroupTotals,sizeGroupLabel,seriesBySizeGroup,dozensLabel,barScale,profitSummary,daysLeftLabel,perDayLabel} from '../lib/owner-stats.js';
 
 const bs=v=>'Bs '+new Intl.NumberFormat('es-BO',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(v)||0);
 const num=v=>new Intl.NumberFormat('es-BO').format(Number(v)||0);
@@ -75,6 +75,31 @@ function SeriesChart({series,kind,sizeGroup}){
     {visible.map(([g])=><td key={g}>{num(stacks[i][g])}</td>)}<td>{num(s.physical_units)}</td></tr>)}</tbody></table></div></details>
  </section>;
 }
+// Ganancia estimada con el costo por docena que carga el propietario (Productos → Cargar llegada).
+function ProfitCard({profit}){
+ const p=profitSummary(profit);
+ if(!p)return null;
+ return <section className="ev-stat-card ev-stat-profit"><h2>Ganancia estimada</h2>
+  {p.units>0?<><p className="ev-stat-big">{bs(p.gain)}</p>
+   <p className="small-note">Ventas {bs(p.revenue)} − costo {bs(p.cost)}{p.margin!==null?' · margen '+num(p.margin)+' %':''} · {num(p.units)} prendas con costo cargado.</p>
+   {p.models.length>0&&<div className="table-scroll"><table className="ev-size-table"><thead><tr><th>Modelo</th><th>Prendas</th><th>Ventas</th><th>Costo</th><th>Ganancia</th></tr></thead>
+    <tbody>{p.models.map((m,i)=><tr key={i}><td>{m.name} · {m.size}</td><td>{num(m.units)}</td><td>{bs(m.amount)}</td><td>{bs(m.cost)}</td><td><b>{bs(m.profit)}</b></td></tr>)}</tbody></table></div>}</>
+   :<p className="small-note">Aún no hay ventas de modelos con costo cargado en este periodo.</p>}
+  {p.missingUnits>0&&<p className="small-note ev-stat-missing">⚠ {num(p.missingUnits)} prendas ({bs(p.missingAmount)}) de {num(p.missingModels)} modelo(s) sin costo no se incluyen. Carga el costo por docena en Productos → «Cargar llegada».</p>}
+ </section>;
+}
+// Ritmo de venta por modelo (pedidos + ventas físicas) y modelos con stock que no se mueven.
+function VelocityCard({velocity}){
+ const rows=velocity?.models??[],idle=velocity?.idle??[];
+ if(!rows.length&&!idle.length)return null;
+ return <section className="ev-stat-card ev-stat-velocity"><h2>Ritmo de venta</h2>
+  {rows.length>0?<div className="table-scroll"><table className="ev-size-table"><thead><tr><th>Modelo</th><th>Vendidas</th><th>Ritmo</th><th>Libres</th><th>Se agota</th></tr></thead>
+   <tbody>{rows.map((r,i)=><tr key={i}><td>{r.name} · {r.size}</td><td>{num(r.sold)}<small> en {num(r.days)} d</small></td><td>{perDayLabel(r.per_day)}</td><td>{num(r.available)}</td><td>{daysLeftLabel(r)}</td></tr>)}</tbody></table></div>
+   :<p className="small-note">Sin ventas en este periodo.</p>}
+  {idle.length>0&&<><h3>Con stock y sin ventas</h3><ul className="ev-idle-list">{idle.map((r,i)=><li key={i}><b>{r.name} · {r.size}</b> {num(r.available)} libres · {num(r.days)} días sin venta en el periodo</li>)}</ul></>}
+  <p className="small-note">Ritmo = prendas vendidas (pedidos + físicas) ÷ días a la venta dentro del periodo. «Se agota» proyecta lo libre con ese ritmo.</p>
+ </section>;
+}
 export default function OwnerStats(){
  const [preset,setPreset]=useState('month'),[from,setFrom]=useState(''),[to,setTo]=useState(''),[sizeGroup,setSizeGroup]=useState('');
  const [state,setState]=useState({loading:false,error:'',data:null,previous:null,key:''}),[exporting,setExporting]=useState(false),[exportError,setExportError]=useState('');
@@ -115,7 +140,7 @@ export default function OwnerStats(){
   </div>
   {!range.valid&&<p className="form-error" role="alert">{range.error}</p>}
   {exportError&&<p className="form-error" role="alert">{exportError}</p>}
-  {range.valid&&<p className="small-note">Periodo {range.from===range.to?range.from:range.from+' a '+range.to}{before?' · se compara con '+before.label:''} (hora de Bolivia){allSizes?'':' · solo talla '+sizeGroupLabel(sizeGroup)}. Pedidos por fecha de confirmación; cobros por fecha de aprobación; ventas físicas por la fecha en que se registraron en stock (monto estimado a precio lista, no cobro verificado). No incluye ganancias.</p>}
+  {range.valid&&<p className="small-note">Periodo {range.from===range.to?range.from:range.from+' a '+range.to}{before?' · se compara con '+before.label:''} (hora de Bolivia){allSizes?'':' · solo talla '+sizeGroupLabel(sizeGroup)}. Pedidos por fecha de confirmación; cobros por fecha de aprobación; ventas físicas por la fecha en que se registraron en stock (monto estimado a precio lista, no cobro verificado). La ganancia se estima con el costo por docena actual de cada modelo.</p>}
   {state.loading&&!data&&<p role="status" className="small-note">Calculando estadísticas…</p>}
   {state.error&&state.key===key&&<div className="surface pad" role="alert"><p>{state.error}</p></div>}
   {data&&<>
@@ -130,6 +155,10 @@ export default function OwnerStats(){
    {data.excluded_tests>0&&<p className="small-note">No se cuentan {num(data.excluded_tests)} pedido(s) archivados como «Registro de prueba o error».</p>}
    <SizeSales sizes={data.sizes} previous={prev?.sizes} prevLabel={before?.label}/>
    <SeriesChart series={data.series} kind={data.period.bucket} sizeGroup={sizeGroup}/>
+   <div className="ev-stat-grid ev-stat-grid-wide">
+    <ProfitCard profit={data.profit}/>
+    <VelocityCard velocity={data.velocity}/>
+   </div>
    <div className="ev-stat-grid">
     <RankedBars title="Modelos más pedidos" rows={data.models} label={r=>r.name+' · '+r.size} value={r=>r.units} format={r=>num(r.units)+' pr. · '+bs(r.amount)}/>
     {data.physical?.models?.length>0&&<RankedBars title="Ventas físicas por modelo" rows={data.physical.models} label={r=>r.name+' · '+r.size} value={r=>r.units} format={r=>num(r.units)+' pr. · '+bs(r.amount)+' est.'}/>}

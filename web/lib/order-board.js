@@ -15,7 +15,7 @@ export const isTestArchive=reason=>String(reason??'').trim().toLowerCase().start
 export const BOARD_ID_LIMIT=150;
 export const PREP_GROUPS=Object.freeze([['M','Talla M'],['XL','XL · 2XL']]);
 
-const BOARD_SELECT='id,customer_id,confirmed_at,prepared_at,prepared_groups,order_lines(id,model_id,dozen_count,extra_units,quantity,model_name_snapshot,size_label_snapshot,order_extra_colors(color_id,position,color_name_snapshot,color_hex_snapshot))';
+const BOARD_SELECT='id,customer_id,confirmed_at,prepared_at,prepared_groups,fulfillment_method,shipping_destination,recipient_name,recipient_phone,order_lines(id,model_id,dozen_count,extra_units,quantity,model_name_snapshot,size_label_snapshot,order_extra_colors(color_id,position,color_name_snapshot,color_hex_snapshot))';
 export async function loadOrderBoard(db,signal){
  const active=readAllPages(()=>{
   let q=db.from('orders').select(BOARD_SELECT,{count:'exact'}).eq('status','active').is('archived_at',null)

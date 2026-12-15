@@ -28,6 +28,8 @@ export function daysLabel(days){
 // Cada aviso indica la sección del panel que lo resuelve; los de administración se ocultan al vendedor.
 export function alertItems(alerts,{canManage=true}={}){
  if(!alerts)return [];
+ // Desde el 15-12-2026 el Resumen avisa solo lo urgente: saldo vencido, pagos por verificar y pedidos sin preparar.
+ // Stock bajo/agotado se ve en Productos, las solicitudes de enlace y los clientes en riesgo en Clientes.
  const items=[];
  const overdue=alerts.overdue||{};
  if(Number(overdue.count)>0)items.push({key:'overdue',tone:'error',tab:'orders',
@@ -39,21 +41,6 @@ export function alertItems(alerts,{canManage=true}={}){
   title:alerts.payments_to_review+' pago(s) por verificar',detail:'Comprobantes informados que esperan tu revisión.',fingerprint:'n'+alerts.payments_to_review});
  if(Number(alerts.unprepared)>0)items.push({key:'unprepared',tone:'warning',tab:'orders',
   title:alerts.unprepared+' pedido(s) sin preparar',detail:'Activos desde hace más de 3 días y aún sin marcar como preparados.',fingerprint:'n'+alerts.unprepared});
- if(canManage&&Number(alerts.link_requests)>0)items.push({key:'links',tone:'info',tab:'customers',
-  title:alerts.link_requests+' solicitud(es) de enlace',detail:'Clientes que pidieron su enlace personal escribiendo su número.',fingerprint:'n'+alerts.link_requests});
- const low=Array.isArray(alerts.low_stock)?alerts.low_stock:[];
- if(low.length)items.push({key:'low',tone:'warning',tab:canManage?'catalog':'home',
-  title:low.length+' modelo(s) con menos de una docena libre',
-  detail:low.slice(0,4).map(m=>m.name+(m.size?' '+m.size:'')+' ('+m.available+')').join(' · ')+(low.length>4?' …':''),
-  fingerprint:low.map(m=>m.model_id).sort().join(',')});
- const out=Array.isArray(alerts.out_of_stock_models)?alerts.out_of_stock_models:[];
- if(Number(alerts.out_of_stock)>0)items.push({key:'out',tone:'info',tab:canManage?'catalog':'home',
-  // Desde el 13-12-2026 SQL solo informa los modelos que se agotaron en las últimas 24 horas.
-  title:alerts.out_of_stock+' modelo(s) se agotaron hoy',
-  detail:out.length?out.slice(0,5).map(m=>m.name+(m.size?' '+m.size:'')).join(' · ')+(out.length>5?' …':'')+'. Se agotaron en las últimas 24 h; después dejan de avisarse.':'Se agotaron en las últimas 24 h.',
-  fingerprint:out.length?out.map(m=>m.model_id).sort().join(','):'n'+alerts.out_of_stock});
- if(Number(alerts.customers_at_risk)>0)items.push({key:'risk',tone:'info',tab:'customers',
-  title:alerts.customers_at_risk+' cliente(s) en riesgo',detail:'Su último pedido fue hace 46 a 90 días: buen momento para escribirles.',fingerprint:'n'+alerts.customers_at_risk});
  return items;
 }
 

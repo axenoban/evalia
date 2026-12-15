@@ -14,34 +14,28 @@ function unwrap(result,action) {
 export async function loadFullWorkspace(db,now=Date.now(),previous=null){
   const reuse=previous&&now-(previous.photoSignedAt??0)<=PHOTO_RESIGN_MS;
   const modelsRequest=readAllPages(()=>db.from('models').select('id,name,size_label,price_dozen_bs,image_path,is_active,created_at,updated_at',{count:'exact'}).order('created_at',{ascending:false}).order('id',{ascending:true}),["id"],'models');
-  const activeOrdersRequest=readAllPages(()=>db.from('orders').select('id,customer_id,status,origin_reservation_id,confirmed_at,fulfillment_method,archived_at',{count:'exact'}).is('archived_at',null).order('confirmed_at',{ascending:false}).order('id',{ascending:true}),["id"],'orders');
+  const activeOrdersRequest=readAllPages(()=>db.from('orders').select('id,customer_id,status,origin_reservation_id,confirmed_at,fulfillment_method,shipping_destination,archived_at',{count:'exact'}).is('archived_at',null).order('confirmed_at',{ascending:false}).order('id',{ascending:true}),["id"],'orders');
   const stocksRequest=modelsRequest.then(r=>r.error?[]:loadStockBatches(db,unwrap(r,'Modelos')));
   const photosRequest=modelsRequest.then(r=>r.error?null:signPhotos(db,unwrap(r,'Modelos'),reuse?previous:null));
   const linesRequest=activeOrdersRequest.then(r=>r.error?[]:loadDashboardOrderLines(db,unwrap(r,'Pedidos')));
-  const [modelData,colorData,modelColorData,customerData,reservationData,
-    reservationLineData,orderData,archivedOrderData,reservationColorData,revisionData,
+  const [modelData,colorData,modelColorData,customerData,legacy,orderData,archivedOrderData,
     paymentData,paymentReviewData,qrData,stocks,signed,orderLines]=await Promise.all([
     modelsRequest,
     readAllPages(()=>db.from('colors').select('id,name,hex_code,is_active,updated_at',{count:'exact'}).order('name').order('id',{ascending:true}),["id"],'colors'),
     readAllPages(()=>db.from('model_colors').select('model_id,color_id',{count:'exact'}).eq('is_offered',true).order('model_id',{ascending:true}).order('color_id',{ascending:true}),["model_id","color_id"],'model_colors'),
     readAllPages(()=>db.from('customers').select('id,name,whatsapp,delivery_preference,shipping_destination,created_at,updated_at',{count:'exact'}).order('created_at',{ascending:false}).order('id',{ascending:true}),["id"],'customers'),
-    readAllPages(()=>db.from('reservations').select('id,customer_id,status,expires_at,review_at,created_at',{count:'exact'}).order('created_at',{ascending:false}).order('id',{ascending:true}),["id"],'reservations'),
-    readAllPages(()=>db.from('reservation_lines').select('id,reservation_id,model_id,quantity,dozen_count,extra_units,model_name_snapshot,size_label_snapshot',{count:'exact'}).order('id',{ascending:true}),["id"],'reservation_lines'),
+    loadLegacyReservations(db),
     activeOrdersRequest,
-    readAllPages(()=>db.from('orders').select('id,customer_id,status,origin_reservation_id,confirmed_at,fulfillment_method,archived_at',{count:'exact'}).not('archived_at','is',null).order('archived_at',{ascending:false}).order('id',{ascending:true}),["id"],'orders'),
-    readAllPages(()=>db.from('reservation_extra_colors').select('reservation_line_id,color_id,position,color_name_snapshot,color_hex_snapshot',{count:'exact'}).order('position').order('reservation_line_id',{ascending:true}).order('color_id',{ascending:true}),["reservation_line_id","color_id"],'reservation_extra_colors'),
-    readAllPages(()=>db.from('reservation_revisions').select('id,reservation_id,created_at,actor_id',{count:'exact'}).order('created_at',{ascending:false}).order('id',{ascending:true}),["id"],'reservation_revisions'),
-    readAllPages(()=>db.from('payment_reports').select('id,request_id,order_id,reservation_id,amount_bs,status,origin,note,public_note,receipt_path,created_at,approved_at',{count:'exact'}).order('created_at',{ascending:false}).order('id',{ascending:true}),["id"],'payment_reports'),
+    readAllPages(()=>db.from('orders').select('id,customer_id,status,origin_reservation_id,confirmed_at,fulfillment_method,shipping_destination,archived_at',{count:'exact'}).not('archived_at','is',null).order('archived_at',{ascending:false}).order('id',{ascending:true}),["id"],'orders'),
+    readAllPages(()=>db.from('payment_reports').select('id,request_id,order_id,reservation_id,amount_bs,status,origin,method,note,public_note,receipt_path,created_at,approved_at',{count:'exact'}).order('created_at',{ascending:false}).order('id',{ascending:true}),["id"],'payment_reports'),
     readAllPages(()=>db.from('payment_reviews').select('id,report_id,action,note,created_at,actor_id',{count:'exact'}).order('created_at',{ascending:false}).order('id',{ascending:true}),["id"],'payment_reviews'),
     db.from('payment_qr').select('image_path,reusable_verified,updated_at').limit(1),
     stocksRequest,photosRequest,linesRequest
   ]);
   const models=unwrap(modelData,'Modelos'),colors=unwrap(colorData,'Colores'),
    modelColors=unwrap(modelColorData,'Colores de modelo'),customers=unwrap(customerData,'Clientes'),
-   reservations=unwrap(reservationData,'Reservas'),reservationLines=unwrap(reservationLineData,'Líneas de reserva'),
+   {reservations,reservationLines,reservationColors,revisions}=legacy,
    orders=[...unwrap(orderData,'Pedidos'),...unwrap(archivedOrderData,'Pedidos archivados')],
-   reservationColors=unwrap(reservationColorData,'Colores de unidades reservadas'),
-   revisions=unwrap(revisionData,'Historial de ediciones de reserva'),
    payments=unwrap(paymentData,'Avisos de pago'),paymentReviews=unwrap(paymentReviewData,'Historial de pagos'),
    qrSettings=unwrap(qrData,'QR administrativo')?.[0]||null;
   // Cada consulta usa RLS. Refrescar después de toda escritura, sin calcular cupos desde datos del cliente.
@@ -50,6 +44,23 @@ export async function loadFullWorkspace(db,now=Date.now(),previous=null){
   // Full order details are loaded only for the selected server page.
   const base={models,modelColors,colors,customers,reservations,reservationLines,reservationColors,orders,orderLines,orderColors:[],revisions,payments,paymentReviews,deliveries:[],deliveryLines:[],links:[],qrSettings,stocks,images,financeEntries:[],deliveryEntries:[]};
   return {...assembleWorkspace(base),base,photoSignedAt:signed.signedAt??now,loadedAt:now,fullLoadedAt:now};
+}
+// Registros anteriores (apartados): desde el 15-12-2026 ya no se crean. Una consulta de conteo decide si hace falta
+// leer sus 4 tablas; sin compromisos vigentes (saved / in_review) se devuelven listas vacías.
+const LEGACY_ACTIVE=['saved','in_review'];
+const NO_LEGACY=Object.freeze({reservations:[],reservationLines:[],reservationColors:[],revisions:[]});
+export async function loadLegacyReservations(db){
+  const head=await db.from('reservations').select('id',{count:'exact',head:true}).in('status',LEGACY_ACTIVE);
+  if(head.error)throw new Error('Reservas: '+head.error.message);
+  if(!head.count)return NO_LEGACY;
+  const [reservationData,lineData,colorData,revisionData]=await Promise.all([
+    readAllPages(()=>db.from('reservations').select('id,customer_id,status,expires_at,review_at,created_at',{count:'exact'}).order('created_at',{ascending:false}).order('id',{ascending:true}),["id"],'reservations'),
+    readAllPages(()=>db.from('reservation_lines').select('id,reservation_id,model_id,quantity,dozen_count,extra_units,model_name_snapshot,size_label_snapshot',{count:'exact'}).order('id',{ascending:true}),["id"],'reservation_lines'),
+    readAllPages(()=>db.from('reservation_extra_colors').select('reservation_line_id,color_id,position,color_name_snapshot,color_hex_snapshot',{count:'exact'}).order('position').order('reservation_line_id',{ascending:true}).order('color_id',{ascending:true}),["reservation_line_id","color_id"],'reservation_extra_colors'),
+    readAllPages(()=>db.from('reservation_revisions').select('id,reservation_id,created_at,actor_id',{count:'exact'}).order('created_at',{ascending:false}).order('id',{ascending:true}),["id"],'reservation_revisions')
+  ]);
+  return {reservations:unwrap(reservationData,'Reservas'),reservationLines:unwrap(lineData,'Líneas de reserva'),
+   reservationColors:unwrap(colorData,'Colores de unidades reservadas'),revisions:unwrap(revisionData,'Historial de ediciones de reserva')};
 }
 // Firma solo las fotos que no tienen una URL vigente del snapshot anterior (misma ruta de imagen).
 async function signPhotos(db,models,previous){
@@ -71,9 +82,9 @@ export async function loadLightWorkspace(db,previous,now=Date.now()){
   const [modelData,modelColorData,orderData,archivedOrderData,pendingPaymentData]=await Promise.all([
     readAllPages(()=>db.from('models').select('id,name,size_label,price_dozen_bs,image_path,is_active,created_at,updated_at',{count:'exact'}).order('created_at',{ascending:false}).order('id',{ascending:true}),["id"],'models'),
     readAllPages(()=>db.from('model_colors').select('model_id,color_id',{count:'exact'}).eq('is_offered',true).order('model_id',{ascending:true}).order('color_id',{ascending:true}),["model_id","color_id"],'model_colors'),
-    readAllPages(()=>db.from('orders').select('id,customer_id,status,origin_reservation_id,confirmed_at,fulfillment_method,archived_at',{count:'exact'}).is('archived_at',null).order('confirmed_at',{ascending:false}).order('id',{ascending:true}),["id"],'orders'),
-    readAllPages(()=>db.from('orders').select('id,customer_id,status,origin_reservation_id,confirmed_at,fulfillment_method,archived_at',{count:'exact'}).not('archived_at','is',null).order('archived_at',{ascending:false}).order('id',{ascending:true}),["id"],'orders'),
-    readAllPages(()=>db.from('payment_reports').select('id,request_id,order_id,reservation_id,amount_bs,status,origin,note,public_note,receipt_path,created_at,approved_at',{count:'exact'}).in('status',PENDING_PAYMENT_STATES).order('created_at',{ascending:false}).order('id',{ascending:true}),["id"],'payment_reports')
+    readAllPages(()=>db.from('orders').select('id,customer_id,status,origin_reservation_id,confirmed_at,fulfillment_method,shipping_destination,archived_at',{count:'exact'}).is('archived_at',null).order('confirmed_at',{ascending:false}).order('id',{ascending:true}),["id"],'orders'),
+    readAllPages(()=>db.from('orders').select('id,customer_id,status,origin_reservation_id,confirmed_at,fulfillment_method,shipping_destination,archived_at',{count:'exact'}).not('archived_at','is',null).order('archived_at',{ascending:false}).order('id',{ascending:true}),["id"],'orders'),
+    readAllPages(()=>db.from('payment_reports').select('id,request_id,order_id,reservation_id,amount_bs,status,origin,method,note,public_note,receipt_path,created_at,approved_at',{count:'exact'}).in('status',PENDING_PAYMENT_STATES).order('created_at',{ascending:false}).order('id',{ascending:true}),["id"],'payment_reports')
   ]);
   const models=unwrap(modelData,'Modelos'),modelColors=unwrap(modelColorData,'Colores de modelo'),
    orders=[...unwrap(orderData,'Pedidos'),...unwrap(archivedOrderData,'Pedidos archivados')],

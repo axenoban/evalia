@@ -1,7 +1,7 @@
 'use client';
 
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {adjustStock,adminAllowed,archiveCompletedOrders,archiveModel,archiveOrder,authUser,cleanupArchivedPhotos,cleanupReplacedPhoto,completeOrder,confirmReservation,createCustomer,createModel,createOrder,editProduct,generateMissingThumbnails,issueOrderLink,loadWorkspace,loadWorkspaceLight,quickCheckout,reactivateProduct,reportPayment,reviewPayment,reviseOrder,revokeOrderLink,saveColor,saveRealQr,setOrderGroupPrepared,signIn,signOut,updateCustomer,updateOrderDelivery,uploadPhoto} from '../lib/api.js';
+import {adjustStock,adjustStockBatch,adminAllowed,archiveCompletedOrders,archiveModel,archiveOrder,authUser,cleanupArchivedPhotos,cleanupReplacedPhoto,completeOrder,confirmReservation,createCustomer,createModel,createOrder,editProduct,generateMissingThumbnails,issueOrderLink,loadWorkspace,loadWorkspaceLight,quickCheckout,reactivateProduct,reportPayment,reviewPayment,reviseOrder,revokeOrderLink,saveColor,saveRealQr,setModelCosts,setOrderGroupPrepared,signIn,signOut,updateCustomer,updateOrderDelivery,uploadPhoto} from '../lib/api.js';
 import {getSupabase} from '../lib/supabase.js';
 import {inspectAdminMfa,withOwnerReauthentication} from '../lib/mfa-client.js';
 import MfaGate from './mfa-gate.jsx';
@@ -9,7 +9,7 @@ import {CONFIRMED_REFRESH_WARNING,writeThenRefresh} from '../lib/write-confirmat
 import dynamic from 'next/dynamic';
 import {BrandMark,UiIcon} from './brand.jsx';
 import {ConfirmationProvider,useConfirmation} from './confirmation-dialog.jsx';
-import {printOrder} from '../lib/order-print.js';
+import {printOrder,printShippingLabels} from '../lib/order-print.js';
 import {canAddModelToOrder,initialModelPortion} from '../lib/order-selection.js';
 import {isGroupPrepared,preparationGroups} from '../lib/order-preparation.js';
 import {emptyBooking,hasBookingDraft,repeatBooking} from '../lib/booking-review.js';
@@ -20,6 +20,7 @@ import {ClientPanel} from './clients-panel.jsx';
 import {BookingPanel} from './booking-panel.jsx';
 import {PaymentReview} from './payments-panel.jsx';
 import {Orders} from './orders-panel.jsx';
+import {GlobalSearch} from './global-search.jsx';
 
 // Paquete 4 (guía, punto 22): módulos exclusivos del administrador global se descargan solo al abrirlos.
 const AdminAccounts=dynamic(()=>import('./admin-accounts.jsx'),{ssr:false,loading:()=><div className="ev-skeleton-list" role="status" aria-label="Cargando usuarios"><span/><span/><span/></div>});
@@ -108,6 +109,8 @@ function EvaliaWorkspace(){
  const {cancel:cancelConfirmation,isOpen:confirmationOpen}=useConfirmation();
  const [tab,setTab]=useState('home'),[data,setData]=useState(null),[ready,setReady]=useState(false);
  const [bookingDraft,setBookingDraft]=useState(emptyBooking),[focusOrder,setFocusOrder]=useState(null);
+ // Búsqueda única: abre Clientes o Productos con el texto buscado (la clave n vuelve a montar la sección).
+ const [searchSeed,setSearchSeed]=useState({tab:'',text:'',archived:false,n:0});
  const bookingWrite=useRef(false);
  const {ask}=useConfirmation();
  const [authenticated,setAuthenticated]=useState(false),[forbidden,setForbidden]=useState(false);
@@ -356,6 +359,11 @@ function EvaliaWorkspace(){
  }
  const updateStock=(modelId,operation,units,version,requestId)=>
   mutation(()=>adjustStock({modelId,operation,units,version,requestId:requestId||uuid()}),'Stock actualizado.');
+ // Llegada o conteo: todos los modelos en una operación; los costos (solo propietario) se guardan después.
+ const saveStockBatch=({items,costs=[],success})=>mutation(async()=>{
+  if(items.length)await adjustStockBatch(items);
+  if(costs.length)await setModelCosts(costs);
+ },success);
  async function order(attempt){
   if(busy||bookingWrite.current||!authorizedUser.current)return false;
   const actor=authorizedUser.current;bookingWrite.current=true;setBusy(true);setError('');setMessage('');
@@ -379,6 +387,8 @@ function EvaliaWorkspace(){
   }finally{bookingWrite.current=false;setBusy(false);}
  }
  function navigate(id){if(id==='orders')setFocusOrder(null);setTab(id);}
+ function seedSearch(target,text,archived=false){setSearchSeed(s=>({tab:target,text,archived,n:s.n+1}));setTab(target);}
+ const seedFor=target=>searchSeed.tab===target?searchSeed:null;
  function viewOrder(id){setFocusOrder(id);setTab('orders');}
  // Desde el resumen: agrega el modelo al borrador sin borrar lo ya elegido; la confirmación final sigue en Nuevo pedido.
  function startOrderWithModel(model){
@@ -442,6 +452,10 @@ function EvaliaWorkspace(){
   try{return printOrder({order,customer,models:data.models,colors:data.colors},window.open.bind(window));}
   catch(e){setError(e.message);return false;}
  };
+ const printLabels=items=>{
+  try{const n=printShippingLabels(items,window.open.bind(window));setMessage(n+(n===1?' etiqueta lista':' etiquetas listas')+' para imprimir.');return true;}
+  catch(e){setError(e.message);return false;}
+ };
 
 
 
@@ -471,6 +485,9 @@ function EvaliaWorkspace(){
   <div className="workspace">
    <header className="topbar"><div className="breadcrumb"><BrandMark className="ev-mobile-brand"/>EVALIA <span>/</span>
     <strong>{menu.find(x=>x[0]===tab)?.[1]}</strong></div>
+    {data&&<GlobalSearch data={data} canManage={canManage}
+     onCustomer={c=>seedSearch('customers',c.name)} onOrder={viewOrder}
+     onModel={m=>canManage?seedSearch('catalog',m.name,!m.is_active):startOrderWithModel(m)}/>}
     <div className="top-actions"><span className="live-label"><span className="connected-dot"/> Supabase</span>
      <button className="button button-ghost" onClick={refreshManually} disabled={busy}>↻ Actualizar</button>
      {canEnrollMfa&&<button className="button button-ghost" onClick={startOptionalMfa} disabled={busy}>Activar MFA</button>}
@@ -483,13 +500,13 @@ function EvaliaWorkspace(){
     {!data?(error?<div className="loading">No se pudieron obtener los registros. Revisa el error y pulsa Actualizar.</div>:<WorkspaceSkeleton/>):
       tab==='home'?<Dashboard data={data} setTab={navigate} onStartOrder={startOrderWithModel} onOpenOrder={viewOrder} canManage={canManage}/>:
       seller&&!SELLER_TABS.includes(tab)?<Notice type="error">Esta sección no está disponible para el rol vendedor.</Notice>:
-      tab==='catalog'?<Catalog data={data} onSaveColor={addColor} onCreateModel={addModel} onAdjust={updateStock} onUpdateModel={saveModelEdit} onArchive={archiveProduct} onCleanup={cleanArchivedPhotos} onReactivate={reactivate} onOptimizePhotos={optimizePhotos} busy={busy}/>: 
+      tab==='catalog'?<Catalog key={'catalog-'+(seedFor('catalog')?.n??0)} initialSearch={seedFor('catalog')?.text} initialArchived={seedFor('catalog')?.archived} data={data} onSaveColor={addColor} onCreateModel={addModel} onAdjust={updateStock} onAdjustBatch={saveStockBatch} canSeeCosts={owner} onUpdateModel={saveModelEdit} onArchive={archiveProduct} onCleanup={cleanArchivedPhotos} onReactivate={reactivate} onOptimizePhotos={optimizePhotos} busy={busy}/>: 
       tab==='booking'?<BookingPanel data={data} draft={bookingDraft} setDraft={setBookingDraft} onOrder={order} onCreateClient={addClient} onView={viewOrder} onPrint={printSelected} onIssue={issueLink} onRevoke={revokeLink} busy={busy} canManage={canManage}/>: 
-      tab==='orders'?<Orders data={data} focusOrder={focusOrder} onClearFocus={()=>setFocusOrder(null)} onRepeat={repeatOrder} onReport={report} onComplete={complete} onQuick={checkoutFast} onIssueLink={issueLink} onRevokeLink={revokeLink} onConvertLegacy={convert} onUpdateFulfillment={updateFulfillment} onPrint={printSelected} onEdit={editOrder} onArchiveOrder={archiveSelectedOrder} onArchiveCompleted={archiveCompleted} onPreparation={changePreparation} busy={busy} canManage={canManage}/>:  
+      tab==='orders'?<Orders data={data} focusOrder={focusOrder} onClearFocus={()=>setFocusOrder(null)} onRepeat={repeatOrder} onReport={report} onComplete={complete} onQuick={checkoutFast} onIssueLink={issueLink} onRevokeLink={revokeLink} onConvertLegacy={convert} onUpdateFulfillment={updateFulfillment} onPrint={printSelected} onPrintLabels={printLabels} onEdit={editOrder} onArchiveOrder={archiveSelectedOrder} onArchiveCompleted={archiveCompleted} onPreparation={changePreparation} busy={busy} canManage={canManage}/>:  
       tab==='payments'?<PaymentReview data={data} onReview={approve} onSaveQr={saveQr} busy={busy} canManageQr={owner}/>: 
       tab==='stats'?(owner?<OwnerStats/>:<Notice type="error">Estadísticas exclusivas del propietario.</Notice>):
       tab==='security'?(owner?<AdminAccounts/>:<Notice type="error">Acceso exclusivo del propietario.</Notice>):  
-      <ClientPanel data={data} onCreate={addClient} onUpdate={saveCustomerEdit} busy={busy} canEdit={canManage} onOpenOrder={viewOrder}/>}
+      <ClientPanel key={'customers-'+(seedFor('customers')?.n??0)} initialSearch={seedFor('customers')?.text} data={data} onCreate={addClient} onUpdate={saveCustomerEdit} busy={busy} canEdit={canManage} onOpenOrder={viewOrder}/>}
    </main>
    <footer className="footer">EVALIA · Destaca en cada detalle <span>Panel administrativo · Moneda Bs · Zona horaria Bolivia</span></footer>
   </div>

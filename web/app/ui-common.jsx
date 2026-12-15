@@ -3,6 +3,8 @@
 
 import {useEffect} from 'react';
 import {BrandMark,UiIcon} from './brand.jsx';
+import {PAYMENT_METHOD_OPTIONS} from '../lib/payment-method.js';
+import {snapDestination} from '../lib/shipping.js';
 
 const uuid=()=>crypto.randomUUID();
 const displayDate=iso=>iso?new Intl.DateTimeFormat('es-BO',{
@@ -91,13 +93,21 @@ function DestinationShortcut({destination,known,onSelect,busy}){
  if(!known?.trim()||known===destination)return null;
  return <button type="button" className="button button-outline ev-destination-shortcut" disabled={busy} onClick={()=>onSelect(known)}>Usar destino habitual: {known}</button>;
 }
-function DeliveryPreferenceFields({method,setMethod,destination,setDestination,busy=false}) {
+// Destino con lista de destinos ya usados: al salir del campo, si coincide con uno conocido (sin mirar
+// mayúsculas, tildes ni espacios) se usa la escritura existente para no duplicar «Santa Cruz» / «santa cruz».
+function DestinationInput({id,label,value,onChange,options=[],busy=false,placeholder}){
+ const listId=options.length?id+'-options':undefined;
+ return <><input aria-label={label} value={value} required minLength={2} maxLength={200} list={listId}
+   placeholder={placeholder} disabled={busy} onChange={e=>onChange(e.target.value)}
+   onBlur={()=>{const snapped=snapDestination(value,options);if(snapped!==value)onChange(snapped);}}/>
+  {listId&&<datalist id={listId}>{options.map(o=><option key={o.key} value={o.label}/>)}</datalist>}</>;
+}
+function DeliveryPreferenceFields({method,setMethod,destination,setDestination,busy=false,destinations=[],idPrefix='customer'}) {
  return <div className="delivery-preference-fields">
   <DeliveryMethodChoices label="Modalidad habitual de entrega" method={method} busy={busy} onChange={value=>{setMethod(value);if(value!=='shipping')setDestination('');}}/>
   {method==='shipping'&&<Field title="Destino habitual del envío (obligatorio)">
-   <input aria-label="Destino habitual" value={destination} required minLength={2} maxLength={200}
-    placeholder="Ciudad, departamento y agencia de envío" disabled={busy}
-    onChange={e=>setDestination(e.target.value)}/>
+   <DestinationInput id={idPrefix+'-destination'} label="Destino habitual" value={destination} options={destinations}
+    placeholder="Ciudad, departamento y agencia de envío" busy={busy} onChange={setDestination}/>
   </Field>}
  </div>;
 }
@@ -112,5 +122,14 @@ function QuickOptions({label,options,value,onSelect,busy,custom,onCustom,customL
  </fieldset>;
 }
 const paymentStatusLabels={pending:'Pendiente',observed:'En observación',rejected:'Rechazado',approved:'Aprobado'};
+// Medio de pago obligatorio al cobrar: efectivo, QR o transferencia.
+function PaymentMethodChoices({value,onChange,busy=false,label='Medio de pago'}){
+ return <fieldset className="ev-quick-options ev-payment-method">
+  <legend className="field-label">{label}</legend>
+  <div className="ev-fixed-grid" role="group" aria-label={label}>
+   {PAYMENT_METHOD_OPTIONS.map(([key,text])=><button type="button" key={key} className={'pill ev-quick-choice '+(value===key?'active':'')} aria-pressed={value===key} disabled={busy} onClick={()=>onChange(key)}>{text}</button>)}
+  </div>
+ </fieldset>;
+}
 
-export {ColorChip,DeliveryMethodChoices,DeliveryPreferenceFields,DestinationShortcut,Empty,Field,ModelColors,Notice,ProductImage,QuickOptions,SectionHead,Status,SummaryCard,ToastNotifications,displayDate,initials,paymentStatusLabels,rup,statusLabels,uuid};
+export {ColorChip,DeliveryMethodChoices,PaymentMethodChoices,DeliveryPreferenceFields,DestinationInput,DestinationShortcut,Empty,Field,ModelColors,Notice,ProductImage,QuickOptions,SectionHead,Status,SummaryCard,ToastNotifications,displayDate,initials,paymentStatusLabels,rup,statusLabels,uuid};

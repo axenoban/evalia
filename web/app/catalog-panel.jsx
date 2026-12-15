@@ -11,6 +11,7 @@ import {centsFromBs,formatBs} from '../lib/domain.js';
 import {ColorChip,Empty,Field,ModelColors,Notice,ProductImage,QuickOptions,SectionHead,displayDate,rup,uuid} from './ui-common.jsx';
 import {CatalogShare} from './catalog-share.jsx';
 import {RenameModels} from './catalog-rename.jsx';
+import {StockArrival,StockCount} from './stock-tools.jsx';
 
 function StockEditor({model,stock,onSave,busy}){
  const {ask}=useConfirmation();
@@ -97,9 +98,9 @@ function ExpandableColorLibrary({colors,onSave,busy}){
 function ModelEditor({model,models,colors,onSave,busy}){
  return <ModelForm model={model} models={models} colors={colors} onCreate={onSave} busy={busy}/>;
 }
-function Catalog({data,onSaveColor,onCreateModel,onAdjust,onUpdateModel,onArchive,onCleanup,onReactivate,onOptimizePhotos,busy}){
+function Catalog({data,onSaveColor,onCreateModel,onAdjust,onAdjustBatch,onUpdateModel,onArchive,onCleanup,onReactivate,onOptimizePhotos,busy,canSeeCosts=false,initialSearch='',initialArchived=false}){
  const {ask}=useConfirmation();
- const [view,setView]=useState('list'),[search,setSearch]=useState(''),[size,setSize]=useState('all'),[availability,setAvailability]=useState('all'),[archived,setArchived]=useState(false),[editing,setEditing]=useState(null),[section,setSection]=useState(''),[seed,setSeed]=useState(null);
+ const [view,setView]=useState('list'),[search,setSearch]=useState(initialSearch||''),[size,setSize]=useState('all'),[availability,setAvailability]=useState('all'),[archived,setArchived]=useState(Boolean(initialArchived)),[editing,setEditing]=useState(null),[section,setSection]=useState(''),[seed,setSeed]=useState(null);
  const pendingPhotos=[...new Set(data.models.filter(m=>!m.is_active&&m.image_path&&!data.models.some(x=>x.is_active&&x.image_path===m.image_path)).map(m=>m.image_path))];
  // Paquete 2: fotos anteriores sin miniatura liviana (el catálogo de clientes usa la foto completa hasta optimizarlas).
  const pendingThumbs=data.models.filter(m=>m.is_active&&m.image_path&&m.fullImageUrl&&!m.thumbUrl);
@@ -112,9 +113,11 @@ function Catalog({data,onSaveColor,onCreateModel,onAdjust,onUpdateModel,onArchiv
  function register(model=null){setSeed(model);setView('new');close();}
  const selectedModel=data.models.find(m=>m.id===editing);
  return <>
-  <SectionHead eyebrow="CATÁLOGO E INVENTARIO" title={view==='new'?'Registrar producto':view==='edit'?'Editar producto':view==='colors'?'Colores':'Productos'}
-   actions={<div className="ev-catalog-actions"><button type="button" className="button button-outline" disabled={busy} onClick={()=>{close();setSeed(null);setView(view==='list'?'colors':'list');}}>{view==='list'?'Paleta de colores':'← Volver al catálogo'}</button>{view==='list'&&<button className="button button-primary" disabled={busy} onClick={()=>register()}>＋ Registrar producto</button>}</div>}/>
-  {view==='colors'?<ColorLibrary colors={data.colors} onSave={onSaveColor} busy={busy}/>:view==='new'||view==='edit'?<div className="two-columns catalog-forms ev-product-registration">
+  <SectionHead eyebrow="CATÁLOGO E INVENTARIO" title={view==='new'?'Registrar producto':view==='edit'?'Editar producto':view==='colors'?'Colores':view==='arrival'?'Cargar llegada':view==='count'?'Conteo de feria':'Productos'}
+   actions={<div className="ev-catalog-actions">{view==='list'&&onAdjustBatch&&<><button type="button" className="button button-outline" disabled={busy} onClick={()=>{close();setView('arrival');}}>📦 Cargar llegada</button><button type="button" className="button button-outline" disabled={busy} onClick={()=>{close();setView('count');}}>🧮 Conteo de feria</button></>}<button type="button" className="button button-outline" disabled={busy} onClick={()=>{close();setSeed(null);setView(view==='list'?'colors':'list');}}>{view==='list'?'Paleta de colores':'← Volver al catálogo'}</button>{view==='list'&&<button className="button button-primary" disabled={busy} onClick={()=>register()}>＋ Registrar producto</button>}</div>}/>
+  {view==='arrival'?<StockArrival data={data} onSave={onAdjustBatch} onRegisterModel={()=>register()} busy={busy} canSeeCosts={canSeeCosts}/>:
+   view==='count'?<StockCount data={data} onSave={onAdjustBatch} busy={busy}/>:
+   view==='colors'?<ColorLibrary colors={data.colors} onSave={onSaveColor} busy={busy}/>:view==='new'||view==='edit'?<div className="two-columns catalog-forms ev-product-registration">
    <section className="surface pad ev-register-main">
     {view==='edit'&&selectedModel?<ModelEditor key={selectedModel.id+'-'+selectedModel.updated_at} model={selectedModel} models={data.models} colors={data.colors} onSave={async params=>{const ok=await onUpdateModel(params);if(ok){setView('list');close();}return ok;}} busy={busy}/>:<ModelForm key={seed?.id??'new'} seed={seed} models={data.models} colors={data.colors} onCreate={async params=>{const ok=await onCreateModel(params);if(ok){setView('list');setSeed(null);reset();}return ok;}} busy={busy}/>}
    </section><ExpandableColorLibrary colors={data.colors} onSave={onSaveColor} busy={busy}/>

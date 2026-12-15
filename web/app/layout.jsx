@@ -11,6 +11,7 @@ import './product-catalog.css';
 import './confirmation-dialog.css';
 import './owner-stats.css';
 import './visual-symmetry.css';
+import './operacion-diaria.css';
 import EvaliaSpeedInsights from './speed-insights.jsx';
 
 // Rendimiento (guía, punto 29): fuentes servidas desde el propio dominio, sin la cadena de peticiones a Google.

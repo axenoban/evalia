@@ -30,7 +30,9 @@ test('API cliente no ofrece crear ni modificar reservas, pero conserva conversiÃ
  assert.ok(start>=0&&end>start,'El aviso de pago de pedidos existe');
  const report=api.slice(start,end);
  assert.doesNotMatch(report,/p_reservation_id:reservationId/);
- assert.match(report,/p_reservation_id:null,p_order_id:orderId/);
+ // 15-12-2026: el aviso exige medio de pago; el envoltorio del servidor llama al aviso anterior siempre sin reserva.
+ assert.match(report,/rpc\('report_evalia_payment_with_method',\{\n  p_order_id:orderId,/);
+ assert.match(readFileSync(new URL('../supabase/migrations/20261215120000_operacion_diaria.sql',import.meta.url),'utf8'),/v_id:=public\.report_evalia_payment\(null,p_order_id,p_amount,p_request_id,p_note\);/);
  assert.match(api,/confirm_evalia_reservation/);
  assert.match(api,/create_evalia_order/);
 });

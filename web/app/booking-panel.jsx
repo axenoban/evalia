@@ -1,7 +1,7 @@
 'use client';
 // Sección «Nuevo pedido»: cliente, prendas, entrega y comprobante.
 
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {loadOrderById} from '../lib/api.js';
 import {normalizeSize,productSizes} from '../lib/product-data.js';
 import {useConfirmation} from './confirmation-dialog.jsx';
@@ -9,9 +9,10 @@ import {formatAvailableDozens,hasAvailableStock,isRecentModel,prioritizeModels,r
 import {deliveryLabel,validateDelivery} from '../lib/delivery.js';
 import {canAddModelToOrder,initialModelPortion} from '../lib/order-selection.js';
 import {matchesSearch} from '../lib/search-text.js';
+import {workspaceDestinations} from '../lib/shipping.js';
 import {emptyBooking,findBookingCustomers,newClientSeed,recentBookingCustomers,reviewBooking} from '../lib/booking-review.js';
 import {centsFromBs,checkedPortions,formatBs,portionBreakdown} from '../lib/domain.js';
-import {DeliveryMethodChoices,DestinationShortcut,Field,Notice,ProductImage,SectionHead,initials,uuid} from './ui-common.jsx';
+import {DeliveryMethodChoices,DestinationInput,DestinationShortcut,Field,Notice,ProductImage,SectionHead,initials,uuid} from './ui-common.jsx';
 import {ExtraColorSummary,OrderLinkPanel,PortionEditor} from './order-parts.jsx';
 import {ClientForm} from './clients-panel.jsx';
 
@@ -48,6 +49,7 @@ function BookingPanel({data,draft,setDraft,onOrder,onCreateClient,onView,onPrint
  const [productSearch,setProductSearch]=useState(''),[sizeFilter,setSizeFilter]=useState('all'),[showUnavailable,setShowUnavailable]=useState(false);
  const [expanded,setExpanded]=useState(null),[scrollTarget,setScrollTarget]=useState(null),[localError,setLocalError]=useState(''),[addClient,setAddClient]=useState(false),[clientSeed,setClientSeed]=useState({name:'',phone:'',key:0}),[photo,setPhoto]=useState(null),[visibleLimit,setVisibleLimit]=useState(12);
  const locked=busy||Boolean(attempt),models=data.models.filter(m=>m.is_active),stock=data.stock;
+ const destinations=useMemo(()=>workspaceDestinations(data),[data.customers,data.orders]);// eslint-disable-line react-hooks/exhaustive-deps
  const chosenCustomer=data.customers.find(c=>c.id===customerId);
  const review=reviewBooking(models,portions,stock,data.colors);
  const {total:amount,units:totalItems,rows:chosen,ready:productsReady}=review;
@@ -144,7 +146,7 @@ function BookingPanel({data,draft,setDraft,onOrder,onCreateClient,onView,onPrint
     </section>
     <section className="form-section order-step-card"><OrderStepHeader number={3} title="Entrega" state={deliveryReady?'done':'current'}/>
      <DeliveryMethodChoices label="Modalidad" method={method} busy={locked} onChange={value=>change({method:value,destination:value==='shipping'?destination:''})}/>
-     {method==='shipping'&&<><DestinationShortcut destination={destination} known={chosenCustomer?.shipping_destination} busy={locked} onSelect={value=>change({destination:value})}/><Field title="Destino del pedido"><input aria-label="Destino del pedido" value={destination} required maxLength={200} minLength={2} disabled={locked} onChange={e=>change({destination:e.target.value})}/></Field></>}
+     {method==='shipping'&&<><DestinationShortcut destination={destination} known={chosenCustomer?.shipping_destination} busy={locked} onSelect={value=>change({destination:value})}/><Field title="Destino del pedido"><DestinationInput id="booking" label="Destino del pedido" value={destination} options={destinations} busy={locked} onChange={value=>change({destination:value})}/></Field></>}
     </section>
     {localError&&<p className="form-error" role="alert" tabIndex={-1} id="operation-error">{localError}</p>}
    </div>

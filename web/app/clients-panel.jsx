@@ -9,6 +9,7 @@ import {useConfirmation} from './confirmation-dialog.jsx';
 import {deliveryLabel,validateDelivery} from '../lib/delivery.js';
 import {displayWhatsApp,duplicatePhoneIds,matchingCustomers,normalizedWhatsApp} from '../lib/customer-duplicates.js';
 import {findBookingCustomers} from '../lib/booking-review.js';
+import {destinationOptions} from '../lib/shipping.js';
 import {centsFromBs,formatBs} from '../lib/domain.js';
 import {DeliveryPreferenceFields,Empty,Field,SectionHead,displayDate,initials,rup,statusLabels,uuid} from './ui-common.jsx';
 
@@ -20,6 +21,7 @@ function ClientForm({onCreate,busy,compact=false,customers=[],initialName='',ini
  const requestId=useRef(null),submitting=useRef(false);
  const matches=matchingCustomers(customers,phone);
  const duplicate=matches.length>0||serverDuplicate;
+ const destinations=useMemo(()=>destinationOptions(customers.map(c=>c.shipping_destination).filter(Boolean)),[customers]);
  function changed(){requestId.current=null;setDuplicateConfirmed(false);setServerDuplicate(false);}
 
  async function submit(e){
@@ -41,8 +43,8 @@ function ClientForm({onCreate,busy,compact=false,customers=[],initialName='',ini
    <Field title="WhatsApp"><input name="clientPhone" type="tel" value={phone} required maxLength={30}
     autoComplete="tel" inputMode="tel" placeholder="Número de WhatsApp…" autoFocus={autoFocus&&Boolean(initialName)&&!initialPhone} onChange={e=>{changed();setPhone(e.target.value);}}/></Field>
   </div>
-  <DeliveryPreferenceFields method={method} busy={busy} setMethod={v=>{changed();setMethod(v);}}
-   destination={destination} setDestination={v=>{changed();setDestination(v);}}/>
+  <DeliveryPreferenceFields method={method} busy={busy} setMethod={v=>{changed();setMethod(v);}} idPrefix="new-customer"
+   destinations={destinations} destination={destination} setDestination={v=>{changed();setDestination(v);}}/>
   {duplicate&&<div className="surface pad" role="status"><p className="small-note">Posible cliente duplicado{matches.length?': '+matches.map(c=>c.name).join(', '):' detectado en la base de datos'}. Puedes crear otra ficha si corresponde a otra persona.</p><label className="qr-confirm"><input type="checkbox" checked={duplicateConfirmed} onChange={e=>setDuplicateConfirmed(e.target.checked)}/>Confirmo registrar otra ficha con este WhatsApp.</label></div>}
   {error&&<p className="form-error" role="alert">{error}</p>}
   <div className="form-actions"><button className="button button-primary" disabled={busy||(duplicate&&!duplicateConfirmed)} type="submit">
@@ -80,6 +82,7 @@ function ClientEditForm({customer,onSave,onCancel,busy,customers=[]}){
  const requestId=useRef(null);
  const [duplicateConfirmed,setDuplicateConfirmed]=useState(false);
  const matches=normalizedWhatsApp(phone)===normalizedWhatsApp(customer.whatsapp)?[]:matchingCustomers(customers,phone,customer.id);
+ const destinations=useMemo(()=>destinationOptions(customers.map(c=>c.shipping_destination).filter(Boolean)),[customers]);
  async function submit(e){
   e.preventDefault();if(busy)return;setError('');
   try{
@@ -101,8 +104,8 @@ function ClientEditForm({customer,onSave,onCancel,busy,customers=[]}){
    <Field title="WhatsApp"><input value={phone} maxLength={30} type="tel" inputMode="tel" required
     onChange={e=>{setPhone(e.target.value);requestId.current=null;setDuplicateConfirmed(false);}}/></Field>
   </div>
-  <DeliveryPreferenceFields method={method} busy={busy} setMethod={v=>{setMethod(v);requestId.current=null;}}
-   destination={destination} setDestination={v=>{setDestination(v);requestId.current=null;}}/>
+  <DeliveryPreferenceFields method={method} busy={busy} setMethod={v=>{setMethod(v);requestId.current=null;}} idPrefix={'edit-'+customer.id}
+   destinations={destinations} destination={destination} setDestination={v=>{setDestination(v);requestId.current=null;}}/>
   {matches.length>0&&<div className="surface pad" role="status"><p className="small-note">Este WhatsApp coincide con: {matches.map(c=>c.name).join(', ')}.</p><label className="qr-confirm"><input type="checkbox" checked={duplicateConfirmed} onChange={e=>setDuplicateConfirmed(e.target.checked)}/>Confirmo usar el mismo número en fichas diferentes.</label></div>}
   {error&&<p role="alert" className="form-error">{error}</p>}
   <div className="form-actions">
@@ -182,8 +185,8 @@ function LinkRequests({customers}){
   {hint&&<p role="status" className="small-note">{hint}</p>}
  </section>;
 }
-function ClientPanel({data,onCreate,onUpdate,busy,canEdit=true,onOpenOrder=null}){
- const [search,setSearch]=useState(''),[editing,setEditing]=useState(null),[segment,setSegment]=useState('');
+function ClientPanel({data,onCreate,onUpdate,busy,canEdit=true,onOpenOrder=null,initialSearch=''}){
+ const [search,setSearch]=useState(initialSearch||''),[editing,setEditing]=useState(null),[segment,setSegment]=useState('');
  // E3-05/06: perfil y frecuencia de cada cliente (una consulta; null si la base aún no tiene la función).
  const [insights,setInsights]=useState(null);
  useEffect(()=>{let live=true;loadCustomerInsights().then(m=>{if(live)setInsights(m);}).catch(()=>{if(live)setInsights(null);});return ()=>{live=false;};},[data.orders.length,data.customers.length]);
@@ -214,6 +217,8 @@ function ClientPanel({data,onCreate,onUpdate,busy,canEdit=true,onOpenOrder=null}
      {SEGMENTS.filter(([key])=>counts[key]>0).map(([key,label,detail])=><button type="button" key={key} title={detail} className={'ev-segment-chip ev-seg-'+key} aria-pressed={segment===key}
       onClick={()=>{setSegment(segment===key?'':key);list.setPage(1);setEditing(null);}}>{label} ({counts[key]})</button>)}
     </div>}
+    {insights&&counts.en_riesgo>0&&segment!=='en_riesgo'&&<p className="ev-risk-notice" role="status">⚠ <b>{counts.en_riesgo} cliente(s) en riesgo</b>: su último pedido fue hace 46 a 90 días, buen momento para escribirles.
+     <button type="button" className="ev-section-link" onClick={()=>{setSegment('en_riesgo');setSearch('');list.setPage(1);setEditing(null);}}>Ver en riesgo <span aria-hidden="true">→</span></button></p>}
     <RecordListControls list={list} dateLabel="Fecha de registro del cliente" busy={busy} onChange={()=>setEditing(null)}/>
     {view.total?<div className="client-list">{view.items.map(c=>{
       const reservations=data.reservations.filter(r=>r.customer_id===c.id).length;

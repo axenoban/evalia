@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
-select plan(230);
+select plan(250);
 -- Inventario cerrado: toda ampliación exige revisión explícita.
 create temporary table e1_expected(sig text primary key, authenticated boolean, service boolean);
 insert into e1_expected values
@@ -69,8 +69,15 @@ insert into e1_expected values
  ('public.client_evalia_customer_session(text)',false,true),
  ('public.client_evalia_customer_payment(text,uuid,numeric,text,uuid)',false,true),
  ('public.request_evalia_customer_link(text)',false,true),
- ('public.create_evalia_client_order(text,jsonb,uuid,text,text)',false,true);
-select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef),60,'Inventario de SECURITY DEFINER');
+ ('public.create_evalia_client_order(text,jsonb,uuid,text,text)',false,true),
+ -- Operación diaria (15-12-2026): cobro con medio de pago y stock en lote exigen is_evalia_admin(); resumen del día
+ -- también; costos por modelo exigen is_evalia_owner().
+ ('public.report_evalia_payment_with_method(uuid,numeric,uuid,text,text)',true,false),
+ ('public.quick_evalia_checkout_with_method(uuid,text,uuid,text,text,boolean,boolean)',true,false),
+ ('public.adjust_evalia_inventory_batch(jsonb)',true,false),
+ ('public.get_evalia_day_summary(date)',true,false),
+ ('public.set_evalia_model_costs(jsonb)',true,false);
+select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef),65,'Inventario de SECURITY DEFINER');
 select is((select count(*)::integer from e1_expected e where to_regprocedure(e.sig) is null),0,'Todas las firmas existen');
 select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef and not coalesce(p.proconfig @> array['search_path=""'],false)),0,'Todas tienen search_path vacío');
 select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace cross join lateral aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a where n.nspname='public' and p.prosecdef and a.grantee=0 and a.privilege_type='EXECUTE'),0,'Ninguna concede EXECUTE a PUBLIC');
@@ -126,6 +133,11 @@ select throws_ok('select * from public.export_evalia_orders(null::timestamptz,nu
 select throws_ok('select public.set_evalia_member_role(null::uuid,null::text)','42501',null,'Sin perfil: set_evalia_member_role denegada');
 select throws_ok('select public.issue_evalia_customer_link(null::uuid,null::text)','42501',null,'Sin perfil: issue_evalia_customer_link denegada');
 select throws_ok('select public.revoke_evalia_customer_link(null::uuid)','42501',null,'Sin perfil: revoke_evalia_customer_link denegada');
+select throws_ok('select public.report_evalia_payment_with_method(null::uuid,null::numeric,null::uuid,null::text,null::text)','42501',null,'Sin perfil: report_evalia_payment_with_method denegada');
+select throws_ok('select public.quick_evalia_checkout_with_method(null::uuid,null::text,null::uuid,null::text,null::text,null::boolean,null::boolean)','42501',null,'Sin perfil: quick_evalia_checkout_with_method denegada');
+select throws_ok('select public.adjust_evalia_inventory_batch(null::jsonb)','42501',null,'Sin perfil: adjust_evalia_inventory_batch denegada');
+select throws_ok('select public.get_evalia_day_summary(null::date)','42501',null,'Sin perfil: get_evalia_day_summary denegada');
+select throws_ok('select public.set_evalia_model_costs(null::jsonb)','42501',null,'Sin perfil: set_evalia_model_costs denegada');
 -- list_evalia_admins: pruebas de rol operador existentes y refuerzo MFA pendiente.
 -- set_evalia_operator_active: pruebas de rol operador existentes y refuerzo MFA pendiente.
 -- update_evalia_qr: pruebas de rol operador existentes y refuerzo MFA pendiente.

@@ -6,8 +6,10 @@ import {readFileSync} from 'node:fs';
 export const WORKSPACE_MODULES=[
  'web/app/ui-common.jsx',
  'web/app/dashboard-panel.jsx',
+ 'web/app/day-summary.jsx',
  'web/app/catalog-rename.jsx',
  'web/app/catalog-panel.jsx',
+ 'web/app/stock-tools.jsx',
  'web/app/catalog-share.jsx',
  'web/app/clients-panel.jsx',
  'web/app/order-parts.jsx',
@@ -15,6 +17,7 @@ export const WORKSPACE_MODULES=[
  'web/app/payments-panel.jsx',
  'web/app/order-board-panel.jsx',
  'web/app/orders-panel.jsx',
+ 'web/app/global-search.jsx',
  'web/app/page.jsx'
 ];
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');

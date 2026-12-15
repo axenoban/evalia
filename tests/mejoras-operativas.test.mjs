@@ -89,9 +89,7 @@ test('cliente nuevo visible primero y con lo escrito en el buscador',()=>{
  assert.match(page,/Registrar «\{customerSearch\.trim\(\)\.slice\(0,40\)\}» como cliente nuevo/);
 });
 
-test('avisos de agotados: solo los de las últimas 24 horas',()=>{
- const items=alertItems({out_of_stock:1,out_of_stock_models:[{model_id:'m1',name:'Clásico',size:'M'}]},{canManage:true});
- const out=items.find(i=>i.key==='out');
- assert.match(out.title,/se agotaron hoy/);
- assert.equal(alertItems({out_of_stock:0,out_of_stock_models:[]},{canManage:true}).some(i=>i.key==='out'),false);
+test('avisos de agotados: desde el 15-12-2026 no ocupan el Resumen (se ven en Productos)',()=>{
+ const items=alertItems({out_of_stock:1,out_of_stock_models:[{model_id:'m1',name:'Clásico',size:'M'}],low_stock:[{model_id:'m2',name:'Blusa',available:6}]},{canManage:true});
+ assert.equal(items.some(i=>i.key==='out'||i.key==='low'),false);
 });

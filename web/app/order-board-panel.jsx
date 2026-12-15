@@ -6,6 +6,7 @@ import {useEffect,useMemo,useState} from 'react';
 import {loadPreparationBoard} from '../lib/api.js';
 import {ARCHIVE_FILTERS,ORDER_FILTERS,PREP_GROUPS,boardSummary,piecesLabel,preparationList,preparationText} from '../lib/order-board.js';
 import {boliviaDay} from '../lib/record-date-filters.js';
+import {shippingGroups} from '../lib/shipping.js';
 import {useConfirmation} from './confirmation-dialog.jsx';
 import {displayDate} from './ui-common.jsx';
 
@@ -76,6 +77,41 @@ export function PreparationPanel({board,colors,customers,error}){
     <ol className="ev-prep-items">{current.items.map(item=><PreparationItem key={item.key} item={item}/>)}</ol>
     <p className="small-note">Solo pedidos activos con esta talla sin marcar como lista. Al marcar «{current.label} lista» en el pedido, sale de esta lista. Las docenas son surtidas; las sueltas llevan el color elegido.</p>
    </>:<p className="small-note">Nada pendiente en {current.label}.</p>}
+  </div>
+ </details>;
+}
+
+// «Por enviar»: pedidos activos con envío agrupados por destino; etiquetas de todo un destino (o de todos) en una ventana.
+export function ShippingPanel({board,customers,onPrintLabels,busy}){
+ const [onlyReady,setOnlyReady]=useState(true);
+ const all=useMemo(()=>board?shippingGroups(board.orders,customers):[],[board,customers]);
+ if(!all.length)return null;
+ const readyCount=all.reduce((n,g)=>n+g.ready,0);
+ const filterReady=onlyReady&&readyCount>0;
+ const groups=filterReady?all.map(g=>({...g,orders:g.orders.filter(x=>x.order.prepared_at)})).filter(g=>g.orders.length):all;
+ const total=groups.reduce((n,g)=>n+g.orders.length,0),units=groups.reduce((n,g)=>n+g.orders.reduce((u,x)=>u+x.units,0),0);
+ const print=items=>onPrintLabels(items.map(({order,customer})=>({order,customer})));
+ return <details className="ev-prep-board ev-ship-board">
+  <summary><span className="ev-prep-title">📦 Por enviar</span>
+   <span className="ev-prep-summary"><span><b>{all.reduce((n,g)=>n+g.orders.length,0)}</b> pedidos · {all.length} {all.length===1?'destino':'destinos'}</span>{readyCount>0&&<span><b>{readyCount}</b> listos</span>}</span>
+   <span aria-hidden="true" className="ev-prep-chevron">⌄</span></summary>
+  <div className="ev-prep-body">
+   <div className="ev-prep-tabs" role="group" aria-label="Pedidos por enviar">
+    <button type="button" className={'pill'+(filterReady?' active':'')} aria-pressed={filterReady} disabled={!readyCount} onClick={()=>setOnlyReady(true)}>Listos para enviar<span className="ev-filter-count">{readyCount}</span></button>
+    <button type="button" className={'pill'+(!filterReady?' active':'')} aria-pressed={!filterReady} onClick={()=>setOnlyReady(false)}>Todos con envío</button>
+   </div>
+   <div className="ev-prep-totals"><p><strong>{total} {total===1?'pedido':'pedidos'}</strong> · {units} prendas</p>
+    <button type="button" className="button button-outline" disabled={busy||!total} onClick={()=>print(groups.flatMap(g=>g.orders))}>🖨 Imprimir todas las etiquetas ({total})</button></div>
+   <ol className="ev-prep-items">{groups.map(g=><li className="ev-prep-item" key={g.key}>
+    <div className="ev-prep-item-head">
+     <span className="ev-prep-model"><strong>{g.label}</strong><span className="ev-prep-size">{g.orders.length} {g.orders.length===1?'pedido':'pedidos'}</span></span>
+     <button type="button" className="button button-outline" disabled={busy} onClick={()=>print(g.orders)}>🖨 Etiquetas ({g.orders.length})</button>
+    </div>
+    <ul className="ev-ship-orders">{g.orders.map(({order,customer,units:n})=><li key={order.id}>
+     <span>{customer?.name||order.recipient_name||'Cliente'}</span>
+     <small>{n} prendas · {order.prepared_at?'Listo '+displayDate(order.prepared_at):'En preparación'}</small></li>)}</ul>
+   </li>)}</ol>
+   <p className="small-note">Una etiqueta por hoja con destino, destinatario y teléfono. Para corregir un destino abre el pedido → «Impresión y destino».</p>
   </div>
  </details>;
 }

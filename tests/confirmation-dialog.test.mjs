@@ -30,7 +30,10 @@ test('all existing native operational prompts use severity-aware confirmation; s
  const dialog=readFileSync(new URL('../web/app/confirmation-dialog.jsx',import.meta.url),'utf8');
  const css=readFileSync(new URL('../web/app/confirmation-dialog.css',import.meta.url),'utf8');
  assert.doesNotMatch(page,/\bwindow\.(?:confirm|alert|prompt)\(/);
- assert.equal((page.match(/await ask\(/g)||[]).length,14);
+ assert.equal((page.match(/await ask\(/g)||[]).length,16);
+ // 15-12-2026: cargar llegada y conteo de feria se confirman con sus totales antes de guardar.
+ assert.match(page,/severity:'warning',title:'Guardar llegada'/);
+ assert.match(page,/severity:'warning',title:'Guardar conteo'/);
  // 14-12-2026: archivar completados en un paso (advertencia, motivo obligatorio con texto sugerido).
  assert.match(page,/severity:'warning',title:'Archivar pedidos completados'/);
  // Stock: corregir un error de carga (no es venta) se confirma aparte.
