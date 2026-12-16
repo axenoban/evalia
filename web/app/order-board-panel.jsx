@@ -52,8 +52,9 @@ function PreparationItem({item}){
 function Colors({colors}){
  return colors.map((c,i)=><span key={c.name+'-'+i} className="ev-prep-color"><Swatch hex={c.hex}/>{c.name}</span>);
 }
-// Un cliente (pedido): lo que va en su bolsa para esta talla.
-function PreparationClient({client,index}){
+// Un cliente (pedido): lo que va en su bolsa para esta talla. «Marcar lista» usa la misma acción que el botón
+// del pedido; al confirmarse, el pedido sale de esta lista (se puede deshacer desde el pedido).
+function PreparationClient({client,index,group,onPreparation,busy}){
  return <li className="ev-prep-item ev-prep-client">
   <div className="ev-prep-item-head">
    <span className="ev-prep-model"><strong><span className="ev-prep-index">{index}.</span> {client.customer}</strong>
@@ -66,12 +67,16 @@ function PreparationClient({client,index}){
    {l.colors.length>0&&<span className="ev-prep-colors ev-prep-line-colors"><span className="ev-prep-colors-label">Sueltas:</span><Colors colors={l.colors}/></span>}
    {l.legacy&&<small className="ev-prep-line-note">Composición antigua: sueltas sin color elegido</small>}
   </li>)}</ul>
+  {onPreparation&&<div className="ev-prep-client-actions">
+   <button type="button" className="button button-outline ev-prep-done" disabled={busy}
+    aria-label={'Marcar preparada talla '+client.label+': '+client.customer} onClick={()=>onPreparation(client.order,group,client.label)}>✓ Marcar {client.label} lista</button>
+  </div>}
  </li>;
 }
 const PREP_VIEWS=Object.freeze([['client','Por cliente'],['model','Por modelo']]);
 // «Qué preparar»: lo pendiente por talla (M y XL·2XL los preparan personas distintas). Por cliente (cada pedido se
 // arma por separado, decisión del propietario 16-12-2026); «Por modelo» suma lo que hay que sacar del depósito.
-export function PreparationPanel({board,colors,customers,error}){
+export function PreparationPanel({board,colors,customers,error,onPreparation=null,busy=false}){
  const lists=useMemo(()=>board?PREP_GROUPS.map(([group,label])=>({label,...preparationList(board,group,{colors,customers})})):null,[board,colors,customers]);
  const [tab,setTab]=useState(null),[copied,setCopied]=useState(''),[view,setView]=useState('client');
  if(error&&!board)return <p className="small-note" role="status">No se pudo armar la lista «Qué preparar»: {error}</p>;
@@ -100,9 +105,9 @@ export function PreparationPanel({board,colors,customers,error}){
       <button type="button" className="button button-outline" onClick={copy}>{copied===current.group?'✓ Copiado':'Copiar para WhatsApp'}</button>
      </div></div>
     {copied==='error'&&<p className="small-note" role="alert">No se pudo copiar en este navegador.</p>}
-    {view==='client'?<ol className="ev-prep-items">{current.clients.map((c,i)=><PreparationClient key={c.orderId} client={c} index={i+1}/>)}</ol>:
+    {view==='client'?<ol className="ev-prep-items">{current.clients.map((c,i)=><PreparationClient key={c.orderId} client={c} index={i+1} group={current.group} onPreparation={onPreparation} busy={busy}/>)}</ol>:
      <ol className="ev-prep-items">{current.items.map(item=><PreparationItem key={item.key} item={item}/>)}</ol>}
-    <p className="small-note">Solo pedidos activos con esta talla sin marcar como lista, del más antiguo al más reciente. Al marcar «{current.label} lista» en el pedido, sale de esta lista. Las docenas son surtidas; las sueltas llevan el color elegido.</p>
+    <p className="small-note">Solo pedidos activos con esta talla sin marcar como lista, del más antiguo al más reciente. Al marcarlo listo (aquí o en el pedido) sale de esta lista; se deshace desde el pedido. Las docenas son surtidas; las sueltas llevan el color elegido.</p>
    </>:<p className="small-note">Nada pendiente en {current.label}.</p>}
   </div>
  </details>;

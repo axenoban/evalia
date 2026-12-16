@@ -295,7 +295,7 @@ function Orders({data:workspace,focusOrder,onClearFocus,onRepeat,onReport,onComp
   {canManage&&!showArchived&&!focusOrder&&<LegacyCommitments data={workspace} onConvert={onConvertLegacy} busy={busy}/>}
   {!focusOrder&&<label className="search ev-order-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="Buscar pedidos por cliente" placeholder="Buscar por cliente o WhatsApp…" value={search} onChange={e=>setSearch(e.target.value)}/></label>}
   {tooMany&&<p className="small-note" role="status">{matched.length} clientes coinciden con «{query}». Escribe más letras o el número de WhatsApp para filtrar los pedidos.</p>}
-  {!focusOrder&&!showArchived&&<PreparationPanel board={prep.board} error={prep.error} colors={workspace.colors} customers={workspace.customers}/>}
+  {!focusOrder&&!showArchived&&<PreparationPanel board={prep.board} error={prep.error} colors={workspace.colors} customers={workspace.customers} onPreparation={onPreparation} busy={busy}/>}
   {canManage&&onPrintLabels&&!focusOrder&&!showArchived&&<ShippingPanel board={prep.board} customers={workspace.customers} onPrintLabels={onPrintLabels} busy={busy}/>}
   {!focusOrder&&<OrderFilterChips archived={showArchived} value={filter} onChange={changeFilter} busy={busy} counts={showArchived?null:prep.summary?.counts}/>}
   {!focusOrder&&!showArchived&&filter==='completed'&&canManage&&onArchiveCompleted&&<BulkArchiveCompleted count={prep.summary?.counts.completed} onArchive={onArchiveCompleted} busy={busy}/>}

@@ -61,6 +61,10 @@ test('«Qué preparar» por cliente: una tarjeta por pedido, del más antiguo al
  assert.deepEqual(d.clients[0].lines.map(l=>[l.name,l.size,piecesLabel(l)]),[['Abrigo','2XL','1 docena'],['Top','XL','3 docenas + 1 suelta']]);
  assert.deepEqual(d.clients[0].totals,{dozens:4,extras:1,units:49});
  assert.deepEqual(preparationList({orders:[]},'M').clients,[]);
+ // «Marcar lista» desde la tarjeta: el pedido completo y la talla real del pedido (como el botón del pedido).
+ assert.equal(xl.clients[0].order,board.orders[0]);
+ assert.deepEqual(xl.clients.map(c=>c.label),['XL','2XL']);
+ assert.equal(ana.label,'M');
 });
 
 test('texto para WhatsApp por cliente, con el total por modelo al final',()=>{
@@ -96,6 +100,10 @@ test('Pedidos: chips, «Qué preparar», archivo de completados y una sola consu
  assert.match(panel,/\[view,setView\]=useState\('client'\)/);
  assert.match(panel,/view==='client'\?<ol className="ev-prep-items">\{current\.clients\.map\(\(c,i\)=><PreparationClient key=\{c\.orderId\}/);
  assert.match(panel,/aria-pressed=\{view===id\}/);
+ // Botón «Marcar … lista» en cada tarjeta: la misma acción del pedido (onPreparation), bloqueado mientras guarda.
+ assert.match(orders,/<PreparationPanel board=\{prep\.board\} error=\{prep\.error\} colors=\{workspace\.colors\} customers=\{workspace\.customers\} onPreparation=\{onPreparation\} busy=\{busy\}\/>/);
+ assert.match(panel,/disabled=\{busy\}\n {4}aria-label=\{'Marcar preparada talla '\+client\.label\+': '\+client\.customer\} onClick=\{\(\)=>onPreparation\(client\.order,group,client\.label\)\}>✓ Marcar \{client\.label\} lista<\/button>/);
+ assert.match(board,/const BOARD_SELECT='id,customer_id,confirmed_at,prepared_at,prepared_groups,preparation_version,/);
  assert.match(panel,/reasonRequired:true,defaultReason:/);
  assert.match(panel,/Se omiten los pedidos con avisos de pago por revisar/);
  assert.match(board,/\.eq\('status','active'\)\.is\('archived_at',null\)/);

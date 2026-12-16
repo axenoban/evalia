@@ -89,3 +89,11 @@ Pedido del propietario: «Debería estar por cliente. La división por talla est
 - la vista por defecto.
 
 **Revisión visual:** se hizo con datos de ejemplo a 360 y 1280 px, sin desplazamiento horizontal ni errores de consola.
+
+**Marcar lista desde la tarjeta (16-12-2026, aprobado por el propietario).**
+
+- Cada tarjeta lleva el botón «✓ Marcar XL lista», con la talla real del pedido (M, XL, 2XL o «XL · 2XL»).
+- Es la misma acción que el botón del pedido (`set_evalia_order_group_prepared`, con control de versión).
+- Al confirmarse, el pedido sale de la lista.
+- Para deshacerlo, se usa «Deshacer» en el pedido.
+- La lista ahora lee también `preparation_version` (columna que ya leía la lista de pedidos).

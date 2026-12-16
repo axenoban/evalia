@@ -317,5 +317,8 @@
 .ev-prep-line-qty{font-weight:800;color:var(--plum);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .ev-prep-line-colors{grid-column:1/-1;margin:2px 0 0;font-size:12px}
 .ev-prep-line-note{grid-column:1/-1;font-size:11px;color:var(--ink-soft)}
-@media(max-width:480px){.ev-prep-actions{width:100%}.ev-prep-actions .button{flex:1 1 auto}}
+.ev-prep-client-actions{display:flex;justify-content:flex-end;margin-top:8px}
+.ev-prep-done{min-height:44px;border-color:#91b9d9;background:#eef6fd;color:#224e75;font-weight:800}
+.ev-prep-done:hover:not(:disabled){background:#dbecfc}
+@media(max-width:480px){.ev-prep-actions{width:100%}.ev-prep-actions .button{flex:1 1 auto}.ev-prep-done{width:100%}}
 @media(max-width:620px){.ev-order-filters{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}.ev-order-filters .pill{flex:none}.ev-bulk-archive{flex-direction:column;align-items:stretch}}
