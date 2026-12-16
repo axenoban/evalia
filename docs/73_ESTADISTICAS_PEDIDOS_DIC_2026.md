@@ -102,3 +102,10 @@ Pedido del propietario: «Debería estar por cliente. La división por talla est
   - `/` con LCP de 0,99 s y CLS 0.
   - Sin errores de ejecución en la última hora.
   - Sin cambios en la base de datos.
+
+**«Qué preparar» cerrado al entrar (16-12-2026, pedido del propietario).**
+
+- Antes se abría solo si había pendientes y tapaba la lista de pedidos.
+- Ahora empieza cerrado y muestra en la cabecera el resumen por talla (docenas y sueltas).
+- Se abre al tocar la cabecera y se vuelve a cerrar con otro toque.
+- «Por enviar» ya funcionaba así.

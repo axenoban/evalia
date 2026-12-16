@@ -104,6 +104,9 @@ test('Pedidos: chips, «Qué preparar», archivo de completados y una sola consu
  assert.match(orders,/<PreparationPanel board=\{prep\.board\} error=\{prep\.error\} colors=\{workspace\.colors\} customers=\{workspace\.customers\} onPreparation=\{onPreparation\} busy=\{busy\}\/>/);
  assert.match(panel,/disabled=\{busy\}\n {4}aria-label=\{'Marcar preparada talla '\+client\.label\+': '\+client\.customer\} onClick=\{\(\)=>onPreparation\(client\.order,group,client\.label\)\}>✓ Marcar \{client\.label\} lista<\/button>/);
  assert.match(board,/const BOARD_SELECT='id,customer_id,confirmed_at,prepared_at,prepared_groups,preparation_version,/);
+ // 16-12-2026: «Qué preparar» empieza cerrado (no tapa los pedidos); se abre al tocar la cabecera.
+ assert.match(panel,/return <details className="ev-prep-board">\n/);
+ assert.doesNotMatch(panel,/className="ev-prep-board"[^>]*\bopen=/);
  assert.match(panel,/reasonRequired:true,defaultReason:/);
  assert.match(panel,/Se omiten los pedidos con avisos de pago por revisar/);
  assert.match(board,/\.eq\('status','active'\)\.is\('archived_at',null\)/);

@@ -87,7 +87,8 @@ export function PreparationPanel({board,colors,customers,error,onPreparation=nul
   try{await navigator.clipboard.writeText(preparationText(current,current.label,boliviaDay(new Date())));setCopied(current.group);window.setTimeout(()=>setCopied(''),2500);}
   catch{setCopied('error');}
  }
- return <details className="ev-prep-board" open={pending.length>0||undefined}>
+ // Cerrado al entrar (decisión del propietario 16-12-2026): el resumen de la cabecera basta y deja ver los pedidos.
+ return <details className="ev-prep-board">
   <summary><span className="ev-prep-title">📋 Qué preparar</span>
    <span className="ev-prep-summary">{pending.length?lists.map(l=><span key={l.group}><b>{l.label}:</b> {l.items.length?piecesLabel(l.totals):'listo'}</span>):<span>Todo preparado</span>}</span>
    <span aria-hidden="true" className="ev-prep-chevron">⌄</span></summary>
