@@ -97,3 +97,8 @@ Pedido del propietario: «Debería estar por cliente. La división por talla est
 - Al confirmarse, el pedido sale de la lista.
 - Para deshacerlo, se usa «Deshacer» en el pedido.
 - La lista ahora lee también `preparation_version` (columna que ya leía la lista de pedidos).
+- Producción (16-12-2026): PR #46 con CI en verde (node, next, postgres) → `0dd643e` en `main` y `dev/evalia-core`.
+  - Vercel `dpl_BRuQFG6JeXysEU9yvpaJCANNZtiy` en READY; el CSS de producción contiene `ev-prep-done`.
+  - `/` con LCP de 0,99 s y CLS 0.
+  - Sin errores de ejecución en la última hora.
+  - Sin cambios en la base de datos.
