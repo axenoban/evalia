@@ -109,3 +109,7 @@ Pedido del propietario: «Debería estar por cliente. La división por talla est
 - Ahora empieza cerrado y muestra en la cabecera el resumen por talla (docenas y sueltas).
 - Se abre al tocar la cabecera y se vuelve a cerrar con otro toque.
 - «Por enviar» ya funcionaba así.
+- Producción (16-12-2026): PR #47 con CI en verde → `512ef71` en `main` y `dev/evalia-core`.
+  - Vercel `dpl_7boBS983FfwQ3H6Ci9QWx9FZwLr1` en READY.
+  - El código servido crea el panel sin `open`.
+  - `/` con LCP de 0,99 s; sin errores de ejecución.
