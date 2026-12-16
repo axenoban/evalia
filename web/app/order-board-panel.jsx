@@ -49,10 +49,31 @@ function PreparationItem({item}){
   </details>
  </li>;
 }
-// «Qué preparar»: lo pendiente por talla (M y XL·2XL los preparan personas distintas), sumado por modelo.
+function Colors({colors}){
+ return colors.map((c,i)=><span key={c.name+'-'+i} className="ev-prep-color"><Swatch hex={c.hex}/>{c.name}</span>);
+}
+// Un cliente (pedido): lo que va en su bolsa para esta talla.
+function PreparationClient({client,index}){
+ return <li className="ev-prep-item ev-prep-client">
+  <div className="ev-prep-item-head">
+   <span className="ev-prep-model"><strong><span className="ev-prep-index">{index}.</span> {client.customer}</strong>
+    <span className="ev-prep-size">Pedido del {displayDate(client.confirmed_at)}{client.repeated&&' · este cliente tiene otro pedido en la lista'}</span></span>
+   <span className="ev-prep-qty"><strong>{piecesLabel(client.totals)}</strong><small>{client.totals.units} prendas</small></span>
+  </div>
+  <ul className="ev-prep-lines">{client.lines.map(l=><li key={l.key}>
+   <span className="ev-prep-line-name">{l.name} <small>{l.size}</small></span>
+   <span className="ev-prep-line-qty">{piecesLabel(l)}</span>
+   {l.colors.length>0&&<span className="ev-prep-colors ev-prep-line-colors"><span className="ev-prep-colors-label">Sueltas:</span><Colors colors={l.colors}/></span>}
+   {l.legacy&&<small className="ev-prep-line-note">Composición antigua: sueltas sin color elegido</small>}
+  </li>)}</ul>
+ </li>;
+}
+const PREP_VIEWS=Object.freeze([['client','Por cliente'],['model','Por modelo']]);
+// «Qué preparar»: lo pendiente por talla (M y XL·2XL los preparan personas distintas). Por cliente (cada pedido se
+// arma por separado, decisión del propietario 16-12-2026); «Por modelo» suma lo que hay que sacar del depósito.
 export function PreparationPanel({board,colors,customers,error}){
  const lists=useMemo(()=>board?PREP_GROUPS.map(([group,label])=>({label,...preparationList(board,group,{colors,customers})})):null,[board,colors,customers]);
- const [tab,setTab]=useState(null),[copied,setCopied]=useState('');
+ const [tab,setTab]=useState(null),[copied,setCopied]=useState(''),[view,setView]=useState('client');
  if(error&&!board)return <p className="small-note" role="status">No se pudo armar la lista «Qué preparar»: {error}</p>;
  if(!lists)return null;
  const pending=lists.filter(l=>l.items.length);
@@ -72,10 +93,16 @@ export function PreparationPanel({board,colors,customers,error}){
    </div>
    {current.items.length?<>
     <div className="ev-prep-totals"><p><strong>{piecesLabel(current.totals)}</strong> · {current.totals.units} prendas en {current.orders} {current.orders===1?'pedido':'pedidos'}</p>
-     <button type="button" className="button button-outline" onClick={copy}>{copied===current.group?'✓ Copiado':'Copiar para WhatsApp'}</button></div>
+     <div className="ev-prep-actions">
+      <div className="ev-prep-view" role="group" aria-label="Ordenar la lista">
+       {PREP_VIEWS.map(([id,label])=><button key={id} type="button" aria-pressed={view===id} onClick={()=>setView(id)}>{label}</button>)}
+      </div>
+      <button type="button" className="button button-outline" onClick={copy}>{copied===current.group?'✓ Copiado':'Copiar para WhatsApp'}</button>
+     </div></div>
     {copied==='error'&&<p className="small-note" role="alert">No se pudo copiar en este navegador.</p>}
-    <ol className="ev-prep-items">{current.items.map(item=><PreparationItem key={item.key} item={item}/>)}</ol>
-    <p className="small-note">Solo pedidos activos con esta talla sin marcar como lista. Al marcar «{current.label} lista» en el pedido, sale de esta lista. Las docenas son surtidas; las sueltas llevan el color elegido.</p>
+    {view==='client'?<ol className="ev-prep-items">{current.clients.map((c,i)=><PreparationClient key={c.orderId} client={c} index={i+1}/>)}</ol>:
+     <ol className="ev-prep-items">{current.items.map(item=><PreparationItem key={item.key} item={item}/>)}</ol>}
+    <p className="small-note">Solo pedidos activos con esta talla sin marcar como lista, del más antiguo al más reciente. Al marcar «{current.label} lista» en el pedido, sale de esta lista. Las docenas son surtidas; las sueltas llevan el color elegido.</p>
    </>:<p className="small-note">Nada pendiente en {current.label}.</p>}
   </div>
  </details>;

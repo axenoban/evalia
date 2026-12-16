@@ -3,6 +3,7 @@
 // la lista agregada y los IDs de «Falta M / Falta XL» se calculan aquí, sin escribir nada.
 import {readAllPages} from './workspace-pagination.js';
 import {isGroupPrepared,preparationGroups,sizeGroup} from './order-preparation.js';
+import {boliviaDay} from './record-date-filters.js';
 
 export const ORDER_FILTERS=Object.freeze([['all','Todos'],['prep','Por preparar'],['missing-M','Falta M'],['missing-XL','Falta XL · 2XL'],['ready','Listos para entregar'],['completed','Completados']]);
 // Archivo: completados y anulados nunca juntos; los registros de prueba aparte (decisión del propietario, 14-12-2026).
@@ -52,16 +53,20 @@ export function lineParts(line,colors=[]){
  const extras=[...(line.order_extra_colors??[])].sort((a,b)=>(a.position??0)-(b.position??0)).map(c=>colorOf(c,colors));
  return {dozens:Number(line.dozen_count)||0,extras:Number(line.extra_units)||0,colors:extras,legacy:false,units:qty};
 }
-// «Qué preparar»: por grupo de tallas, solo lo pendiente (grupos no marcados como preparados), agrupado por
-// modelo y talla con docenas, sueltas por color y el detalle de cada pedido (cliente y fecha).
+const addParts=(t,p)=>({dozens:t.dozens+p.dozens,extras:t.extras+p.extras,units:t.units+p.units});
+const ZERO=Object.freeze({dozens:0,extras:0,units:0});
+// «Qué preparar»: por grupo de tallas, solo lo pendiente (grupos no marcados como preparados).
+// Desde el 16-12-2026 la lista principal es por cliente (cada pedido se arma y se entrega por cliente), en el
+// orden en que se confirmaron; «items» conserva la suma por modelo para sacar la mercadería.
 export function preparationList(board,group,{colors=[],customers=[]}={}){
- const items=new Map();let orders=0;
+ const items=new Map(),clients=[];let orders=0;
  for(const o of board?.orders??[]){
   if(isGroupPrepared(o,group))continue;
   const lines=(o.lines??[]).filter(l=>sizeGroup(l.size_label_snapshot)===group);
   if(!lines.length)continue;
   orders++;
   const customer=customers.find(c=>c.id===o.customer_id)?.name||'Cliente';
+  const own=new Map();
   for(const l of lines){
    const size=String(l.size_label_snapshot??'').trim().toUpperCase()||'Sin talla',name=l.model_name_snapshot||'Modelo';
    const key=name+'\u0000'+size;
@@ -71,24 +76,35 @@ export function preparationList(board,group,{colors=[],customers=[]}={}){
    for(const c of parts.colors){const prev=item.colorCounts.get(c.name);item.colorCounts.set(c.name,{name:c.name,hex:prev?.hex||c.hex,count:(prev?.count??0)+1});}
    item.orders.push({orderId:o.id,customer,confirmed_at:o.confirmed_at,...parts});
    items.set(key,item);
+   const mine=own.get(key)||{key,name,size,...ZERO,colors:[],legacy:false};
+   own.set(key,{...mine,...addParts(mine,parts),colors:[...mine.colors,...parts.colors],legacy:mine.legacy||parts.legacy});
   }
+  const list=[...own.values()].sort((a,b)=>a.name.localeCompare(b.name,'es')||a.size.localeCompare(b.size,'es'));
+  clients.push({orderId:o.id,customerId:o.customer_id,customer,confirmed_at:o.confirmed_at,lines:list,totals:list.reduce(addParts,ZERO)});
  }
+ // Un cliente con dos pedidos pendientes aparece dos veces: se distingue por la fecha del pedido.
+ const perCustomer=new Map();for(const c of clients)perCustomer.set(c.customerId,(perCustomer.get(c.customerId)??0)+1);
+ for(const c of clients)c.repeated=(perCustomer.get(c.customerId)??0)>1;
  const list=[...items.values()].map(({colorCounts,...item})=>({...item,
   colors:[...colorCounts.values()].sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name,'es')),
   untinted:item.extras-[...colorCounts.values()].reduce((n,v)=>n+v.count,0)}))
   .sort((a,b)=>a.name.localeCompare(b.name,'es')||a.size.localeCompare(b.size,'es'));
- const totals=list.reduce((t,i)=>({dozens:t.dozens+i.dozens,extras:t.extras+i.extras,units:t.units+i.units}),{dozens:0,extras:0,units:0});
- return {group,orders,items:list,totals};
+ const totals=list.reduce(addParts,ZERO);
+ return {group,orders,clients,items:list,totals};
 }
 export const piecesLabel=({dozens,extras})=>[dozens?dozens+(dozens===1?' docena':' docenas'):'',extras?extras+(extras===1?' suelta':' sueltas'):''].filter(Boolean).join(' + ')||'0';
-// Texto para copiar y enviar por WhatsApp a quien prepara esa talla.
+const dayMonth=value=>{const d=boliviaDay(value);return d?d.slice(8,10)+'/'+d.slice(5,7):'';};
+const colorNames=colors=>colors.length?' ('+colors.map(c=>c.name).join(', ')+')':'';
+// Texto para copiar y enviar por WhatsApp a quien prepara esa talla: por cliente (lo que se arma en cada bolsa)
+// y al final el total por modelo (lo que se saca del depósito).
 export function preparationText(list,label,today=''){
  if(!list.items.length)return label+': nada pendiente.';
- const lines=['*Qué preparar · '+label+'*'+(today?' ('+today+')':''),list.orders+(list.orders===1?' pedido':' pedidos')+' · '+piecesLabel(list.totals)+' ('+list.totals.units+' prendas)',''];
- for(const i of list.items){
-  lines.push('• '+i.name+' · '+i.size+': '+piecesLabel(i));
-  if(i.colors.length)lines.push('   Sueltas: '+i.colors.map(c=>c.name+(c.count>1?' ×'+c.count:'')).join(', '));
-  for(const o of i.orders)lines.push('   - '+o.customer+': '+piecesLabel(o)+(o.colors.length?' ('+o.colors.map(c=>c.name).join(', ')+')':''));
- }
+ const lines=['*Qué preparar · '+label+'*'+(today?' ('+today+')':''),list.orders+(list.orders===1?' pedido':' pedidos')+' · '+piecesLabel(list.totals)+' ('+list.totals.units+' prendas)'];
+ (list.clients??[]).forEach((c,n)=>{
+  lines.push('','*'+(n+1)+'. '+c.customer+'*'+(c.repeated&&dayMonth(c.confirmed_at)?' (pedido del '+dayMonth(c.confirmed_at)+')':'')+' — '+piecesLabel(c.totals));
+  for(const l of c.lines)lines.push('   - '+l.name+' · '+l.size+': '+piecesLabel(l)+colorNames(l.colors));
+ });
+ lines.push('','*Total por modelo*');
+ for(const i of list.items)lines.push('• '+i.name+' · '+i.size+': '+piecesLabel(i)+(i.colors.length?' (sueltas: '+i.colors.map(c=>c.name+(c.count>1?' ×'+c.count:'')).join(', ')+')':''));
  return lines.join('\n');
 }

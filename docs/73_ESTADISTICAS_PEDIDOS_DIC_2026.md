@@ -58,3 +58,34 @@ Viajes en cadena (cada uno espera al anterior) para guardar un cambio en Pedidos
 - Medición (mediana de 3): `/` LCP 0,98 s, CLS 0, 391 KB; `/catalogo` LCP 1,42 s, CLS 0, 480 KB.
 - Sin errores de ejecución en Vercel tras publicar.
 - Pendiente de decisión del propietario: los respaldos antiguos dentro de la base (`evalia_respaldo_20261128`, `_v12`, `_v13`, `_v14` y `_v15`, ≈ 2,7 MB en total) siguen guardados. No se borran sin autorización, porque borrarlos no se puede deshacer.
+
+## «Qué preparar» por cliente (16-12-2026)
+
+Pedido del propietario: «Debería estar por cliente. La división por talla está correcta, ya que las XL y 2XL las separan en otro lugar, pero los pedidos son por cliente.»
+
+**Pestañas por talla:** no cambian («Talla M» y «XL · 2XL»).
+
+**Vista principal: «Por cliente».**
+
+- Hay una tarjeta por pedido pendiente de esa talla, del más antiguo al más reciente.
+- Cada tarjeta muestra:
+  - número, cliente y fecha del pedido;
+  - total de docenas y sueltas;
+  - una línea por modelo, con su talla resaltada (XL / 2XL), la cantidad y las sueltas con su color.
+- Si un cliente tiene dos pedidos en la lista, aparecen por separado, porque cada pedido se marca como listo por separado. Cada tarjeta lo indica.
+
+**«Por modelo»:** la vista anterior queda como segunda opción. Suma lo que hay que sacar del depósito.
+
+**«Copiar para WhatsApp»:** sale por cliente («*1. Cliente* — total» y debajo sus modelos). Al final va «Total por modelo».
+
+**Qué no cambia:** solo es presentación. No hay cambios en la base ni en las consultas: es la misma lectura de pedidos activos.
+
+**Pruebas:** `tests/pedidos-preparar.test.mjs` cubre:
+
+- el orden por confirmación;
+- el cliente con dos pedidos;
+- la suma de líneas del mismo modelo dentro de un pedido;
+- el texto nuevo para WhatsApp;
+- la vista por defecto.
+
+**Revisión visual:** se hizo con datos de ejemplo a 360 y 1280 px, sin desplazamiento horizontal ni errores de consola.

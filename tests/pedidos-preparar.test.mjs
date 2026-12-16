@@ -42,10 +42,36 @@ test('«Qué preparar» suma lo pendiente por modelo y talla, con sueltas por co
  assert.equal(preparationList({orders:[]},'M').items.length,0);
 });
 
-test('texto para WhatsApp con totales, colores y clientes',()=>{
+test('«Qué preparar» por cliente: una tarjeta por pedido, del más antiguo al más reciente',()=>{
+ const m=preparationList(board,'M',{customers});
+ // o4 (09-12) se confirmó antes que o1 (10-12); el tablero ya viene ordenado por confirmación.
+ const ordered={...board,orders:[board.orders[3],board.orders[0],board.orders[1],board.orders[2]]};
+ const mo=preparationList(ordered,'M',{customers});
+ assert.deepEqual(mo.clients.map(c=>[c.orderId,c.customer,c.repeated]),[['o4','Ana',true],['o1','Ana',true]]);
+ assert.deepEqual(m.clients.map(c=>c.orderId),['o1','o4']);
+ const [ana]=m.clients;
+ assert.deepEqual(ana.lines.map(l=>[l.name,l.size,l.dozens,l.extras,l.colors.map(c=>c.name).join('+')]),[['Polera · Lisa','M',2,2,'Rojo+Azul']]);
+ assert.deepEqual(ana.totals,{dozens:2,extras:2,units:26});
+ assert.equal(m.clients[1].lines[0].legacy,true);
+ const xl=preparationList(board,'XL',{customers});
+ assert.deepEqual(xl.clients.map(c=>[c.customer,c.repeated,piecesLabel(c.totals)]),[['Ana',false,'1 docena'],['Bea',false,'6 sueltas']]);
+ // Varias líneas del mismo modelo y talla en un pedido se suman en una sola fila.
+ const dup={orders:[{id:'d1',customer_id:'c2',confirmed_at:'2026-12-15T15:00:00Z',prepared_groups:{},lines:[line('a','Top','XL',1,['rojo']),line('b','Top','XL',2),line('c','Abrigo','2XL',1)]}]};
+ const d=preparationList(dup,'XL',{customers});
+ assert.deepEqual(d.clients[0].lines.map(l=>[l.name,l.size,piecesLabel(l)]),[['Abrigo','2XL','1 docena'],['Top','XL','3 docenas + 1 suelta']]);
+ assert.deepEqual(d.clients[0].totals,{dozens:4,extras:1,units:49});
+ assert.deepEqual(preparationList({orders:[]},'M').clients,[]);
+});
+
+test('texto para WhatsApp por cliente, con el total por modelo al final',()=>{
  const text=preparationText(preparationList(board,'XL',{customers}),'XL · 2XL','2026-12-14');
- assert.match(text,/^\*Qué preparar · XL · 2XL\* \(2026-12-14\)\n2 pedidos · 1 docena \+ 6 sueltas \(18 prendas\)/);
- assert.match(text,/• Blusa · Encaje · 2XL: 6 sueltas\n {3}Sueltas: Azul, Blanco, Gris, Negro, Rojo, Verde\n {3}- Bea: 6 sueltas \(Rojo, Verde, Negro, Blanco, Azul, Gris\)/);
+ assert.match(text,/^\*Qué preparar · XL · 2XL\* \(2026-12-14\)\n2 pedidos · 1 docena \+ 6 sueltas \(18 prendas\)\n\n/);
+ assert.match(text,/\*1\. Ana\* — 1 docena\n {3}- Polera · Lisa · XL: 1 docena\n\n\*2\. Bea\* — 6 sueltas\n {3}- Blusa · Encaje · 2XL: 6 sueltas \(Rojo, Verde, Negro, Blanco, Azul, Gris\)/);
+ assert.match(text,/\n\n\*Total por modelo\*\n• Blusa · Encaje · 2XL: 6 sueltas \(sueltas: Azul, Blanco, Gris, Negro, Rojo, Verde\)\n• Polera · Lisa · XL: 1 docena$/);
+ // Un cliente con dos pedidos en la lista: se indica la fecha de cada uno.
+ const m=preparationText(preparationList(board,'M',{customers}),'Talla M');
+ assert.match(m,/\*1\. Ana\* \(pedido del 10\/12\) — 2 docenas \+ 2 sueltas\n {3}- Polera · Lisa · M: 2 docenas \+ 2 sueltas \(Rojo, Azul\)/);
+ assert.match(m,/\*2\. Ana\* \(pedido del 09\/12\) — 2 docenas \+ 6 sueltas/);
  assert.equal(preparationText(preparationList({orders:[]},'M'),'Talla M'),'Talla M: nada pendiente.');
  assert.deepEqual(lineParts({dozen_count:null,quantity:25}),{dozens:2,extras:1,colors:[],legacy:true,units:25});
  assert.equal(piecesLabel({dozens:0,extras:0}),'0');
@@ -66,6 +92,10 @@ test('Pedidos: chips, «Qué preparar», archivo de completados y una sola consu
  assert.match(orders,/filter==='completed'&&canManage&&onArchiveCompleted&&<BulkArchiveCompleted/);
  assert.match(orders,/useState\('completed'\)/);// el archivo abre en «Completados», no mezclado con anulados
  assert.match(panel,/navigator\.clipboard\.writeText\(preparationText/);
+ // 16-12-2026: la lista abre por cliente; «Por modelo» queda como segunda vista.
+ assert.match(panel,/\[view,setView\]=useState\('client'\)/);
+ assert.match(panel,/view==='client'\?<ol className="ev-prep-items">\{current\.clients\.map\(\(c,i\)=><PreparationClient key=\{c\.orderId\}/);
+ assert.match(panel,/aria-pressed=\{view===id\}/);
  assert.match(panel,/reasonRequired:true,defaultReason:/);
  assert.match(panel,/Se omiten los pedidos con avisos de pago por revisar/);
  assert.match(board,/\.eq\('status','active'\)\.is\('archived_at',null\)/);
