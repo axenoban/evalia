@@ -3,7 +3,7 @@
 import {boliviaDay,validDay} from './record-date-filters.js';
 import {dateBounds} from './order-page.js';
 
-export const STATS_PRESETS=Object.freeze([['today','Hoy'],['week','Últimos 7 días'],['month','Este mes'],['year','Este año'],['custom','Rango']]);
+export const STATS_PRESETS=Object.freeze([['today','Hoy'],['week','7 días'],['month','Este mes'],['year','Este año'],['custom','Rango']]);
 export const MAX_STATS_DAYS=1830;
 const shift=(day,n)=>{const d=new Date(day+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
 

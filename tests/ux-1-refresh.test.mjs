@@ -63,3 +63,32 @@ test('iconos de línea en encabezados, hoja de estilos al final y arreglos visua
  assert.match(refresh,/\.ev-preparation-toggle small\{text-decoration:none/);
  assert.match(refresh,/@media\(prefers-reduced-motion|\.footer\{font-size:12px/);
 });
+
+// Propuestas 3 y 5 (17-12-2026), pedidas por el propietario tras ver el antes/después.
+test('Pedidos: franja lateral por estado en vez de fondo completo, sin ocupar ancho ni depender solo del color',()=>{
+ const css=read('web/app/orders.css');
+ assert.match(css,/\.ev-order-accordion\[data-order-status\]>\.ev-order-summary\{background:#fff;box-shadow:inset 6px 0 0 var\(--ev-accent\)\}/);
+ assert.match(css,/\.ev-order-accordion\[data-order-status\]>:not\(summary\)\{box-shadow:inset 6px 0 0 var\(--ev-accent\)\}/);
+ assert.match(css,/\.ev-order-accordion\[data-order-status="active"\]\{--ev-accent:#B7801A\}/);
+ assert.match(css,/\.ev-order-accordion\[data-order-status="active"\]:has\(>\.ev-order-summary \.ev-preparation-groups\[data-prepared="true"\]\)\{--ev-accent:#3F78AD\}/);
+ assert.match(css,/\.ev-order-accordion\[data-order-status="completed"\]\{--ev-accent:#4E8A61\}/);
+ // Sin fondos completos de color ni bordes de color por estado.
+ assert.doesNotMatch(css,/linear-gradient\(118deg/);
+ assert.doesNotMatch(css,/\[data-order-status="(active|completed)"\][^{]*\{[^}]*border-color/);
+ // El estado sigue escrito en la tarjeta: círculo con iniciales y botón por talla con su texto.
+ assert.match(css,/\.ev-order-accordion\[data-order-status="active"\] \.ev-order-avatar\{background:#F7E8BD;color:#725017\}/);
+ assert.match(orders,/done\?label\+' lista':label\+' por preparar'/);
+});
+
+test('Estadísticas: botones de 44 px, texto de 12 px y periodos en una fila en teléfono',()=>{
+ const css=read('web/app/owner-stats.css');
+ assert.match(css,/\.ev-stats-presets \.pill\{min-height:44px;font-size:12px;padding:8px 9px\}/);
+ assert.match(css,/\.ev-series-metric \.pill\{min-height:44px;font-size:12px;padding:8px 12px\}/);
+ assert.match(css,/\.ev-series-table summary\{cursor:pointer;min-height:44px;/);
+ // button.button fija 40 px en globals.css; esta regla es más específica.
+ assert.match(css,/\.ev-owner-stats button\.ev-stats-export\{min-height:44px\}/);
+ assert.match(css,/\.ev-owner-stats \.small-note\{font-size:12px;line-height:1\.5\}/);
+ // Misma etiqueta que la hoja de filtros; el periodo calculado no cambia.
+ assert.match(read('web/lib/owner-stats.js'),/\['week','7 días'\]/);
+ assert.match(controls,/\['week','7 días'\]/);
+});

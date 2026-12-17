@@ -4,10 +4,13 @@
 .ev-owner-stats{--ev-series:#9b4d7f;--ev-track:#f1e8ee;--ev-grp-m:#9b4d7f;--ev-grp-xl:#d0812a;--ev-grp-otras:#9a8f96;--ev-up:#2f6b3f;--ev-down:#a3402f}
 .ev-stats-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:0 0 10px}
 .ev-stats-presets{display:flex;flex-wrap:wrap;gap:6px}
-.ev-stats-presets .pill{min-height:44px}
+/* Propuesta 5 de UX-1 (17-12-2026): botones de 44 px y texto de 12 px; el margen de 9 px mantiene los cinco periodos en una fila a 360 px. */
+.ev-stats-presets .pill{min-height:44px;font-size:12px;padding:8px 9px}
 .ev-stats-custom{display:flex;gap:8px;flex-wrap:wrap}
 .ev-stats-custom input{min-height:44px}
 .ev-stats-export{min-height:44px;margin-left:auto}
+.ev-owner-stats button.ev-stats-export{min-height:44px}
+.ev-owner-stats .small-note{font-size:12px;line-height:1.5}
 .ev-stat-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:14px 0}
 .ev-stat-tile{background:#fff;border:1px solid var(--border);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:4px;min-width:0}
 .ev-stat-tile span{font-size:12px;color:var(--ink-soft)}
@@ -33,7 +36,7 @@
 .ev-stack>span:last-child{border-radius:4px 4px 0 0}
 .ev-series-axis{display:flex;justify-content:space-between;font-size:11px;color:var(--ink-soft);margin-top:4px}
 .ev-series-table{margin-top:10px;font-size:13px}
-.ev-series-table summary{cursor:pointer;min-height:36px;display:flex;align-items:center;color:var(--plum);font-weight:700}
+.ev-series-table summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--plum);font-weight:700}
 .ev-series-table table{width:100%;border-collapse:collapse}
 .ev-series-table th,.ev-series-table td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;white-space:nowrap}
 .ev-stats-sizes{align-items:center}
@@ -60,6 +63,6 @@
 .ev-series-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px}
 .ev-series-head h2{margin:0}
 .ev-series-metric{display:flex;gap:6px}
-.ev-series-metric .pill{min-height:36px}
+.ev-series-metric .pill{min-height:44px;font-size:12px;padding:8px 12px}
 @media(max-width:900px){.ev-stat-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.ev-stat-grid{grid-template-columns:1fr}}
 @media(max-width:620px){.ev-stats-export{margin-left:0;width:100%}.ev-stat-tile strong{font-size:18px}.ev-series-bars{height:130px}}

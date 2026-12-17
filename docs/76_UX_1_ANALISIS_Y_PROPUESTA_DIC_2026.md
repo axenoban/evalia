@@ -1,6 +1,6 @@
 # UX-1 · Análisis UX completo y propuesta visual (17-12-2026)
 
-Estado: **en producción desde el 17-12-2026**, tras la aprobación del propietario («Apruebo, publícalo en producción»). Ver la sección 7.
+Estado: **en producción desde el 17-12-2026**, tras la aprobación del propietario («Apruebo, publícalo en producción»). Ver la sección 7. Las propuestas 3 y 5 están en vista previa, pendientes de aprobación (sección 8).
 
 Rama de trabajo: `claude/epic-cerf-0tu9dr`. La revisión previa se hizo en la vista previa de esa rama, con la base de pruebas `evalia-qa` y datos ficticios.
 
@@ -126,13 +126,13 @@ Todo el estilo nuevo está en `web/app/ux-refresh.css`, cargado al final, para r
 - Precios, stock, cobros, privacidad de envíos, permisos, consultas ni base de datos.
 - Los criterios de cada filtro son los mismos (lo cubren las pruebas `tests/ux-1-refresh.test.mjs`).
 
-## 4. Propuestas que requieren decisión (no implementadas)
+## 4. Propuestas que requieren decisión
 
-1. Pagos: plegar «QR oficial» o moverlo debajo de la revisión. Toca la pantalla del QR, que forma parte de la seguridad excluida.
-2. Resumen: un acceso o contador a «Para atender hoy» arriba, conservando «Stock ahora» primero.
-3. Pedidos: tarjetas con acento lateral en vez de fondo completo de color.
-4. Encabezados: quitar la ruta «EVALIA / …» o la etiqueta superior para ganar alto.
-5. Enlaces de sección y botones de Estadísticas a 44 px.
+1. Pagos: plegar «QR oficial» o moverlo debajo de la revisión. Toca la pantalla del QR, que forma parte de la seguridad excluida. **Pendiente.**
+2. Resumen: un acceso o contador a «Para atender hoy» arriba, conservando «Stock ahora» primero. **Pendiente.**
+3. Pedidos: tarjetas con acento lateral en vez de fondo completo de color. **En vista previa** (sección 8).
+4. Encabezados: quitar la ruta «EVALIA / …» o la etiqueta superior para ganar alto. **Pendiente.**
+5. Enlaces de sección y botones de Estadísticas a 44 px. **En vista previa** (sección 8).
 
 ## 5. Mediciones (servidor simulado, mismos datos)
 
@@ -181,3 +181,41 @@ Un build READY no equivale a la validación humana.
 - Sin errores de ejecución en Vercel en la última hora.
 - Sin migraciones ni cambios de datos.
 - Las 5 propuestas de la sección 4 siguen pendientes de decisión.
+
+## 8. Propuestas 3 y 5 en vista previa (17-12-2026)
+
+El propietario vio el antes/después simulado y pidió pasarlas al entorno de pruebas. No están en producción.
+
+### Propuesta 3: franja lateral en Pedidos
+
+- La tarjeta es blanca. El estado se marca con una franja de 6 px a la izquierda:
+
+  | Estado | Color | Contraste sobre blanco |
+  |---|---|---|
+  | Por preparar | ámbar `#B7801A` | 3,4:1 |
+  | Lista | azul `#3F78AD` | 4,7:1 |
+  | Completado | verde `#4E8A61` | 4,1:1 |
+  | Otros | ciruela suave `#cfb6c5` | — |
+
+- La franja es una sombra interior: no ocupa ancho. El alto de las tarjetas no cambia (923 px para las mismas 6 tarjetas a 360 px).
+- La franja sigue en el detalle al abrir la tarjeta. La tarjeta abierta conserva su borde ciruela.
+- El estado no depende solo del color: el círculo con iniciales, el botón por talla («M por preparar» / «M lista») y la etiqueta «Completado» se conservan.
+
+### Propuesta 5: Estadísticas con controles de 44 px
+
+- A 44 px:
+  - «Monto» y «Prendas por talla» (antes 36 px);
+  - «Ver tabla» (antes 36 px);
+  - «Descargar informe Excel» (antes 40 px, por la regla general `button.button`).
+- Botones de periodo y talla, y notas explicativas: de 10 a 12 px.
+- «Últimos 7 días» pasa a «7 días», la misma etiqueta de la hoja de filtros. Así los cinco periodos caben en una fila a 360 px. El periodo calculado no cambia.
+- La página crece unos 108 px a 360 px (+3 %) por las notas más grandes.
+
+### Verificación
+
+- Servidor simulado a 360, 768 y 1280 px:
+  - ningún control de Estadísticas bajo 44 px;
+  - periodos en una fila;
+  - sin desbordamiento horizontal;
+  - sin errores.
+- `npm run check` 316 de 316, `next build` correcto y Excel correcto.
