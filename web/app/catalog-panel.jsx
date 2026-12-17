@@ -10,6 +10,7 @@ import {matchesSearch} from '../lib/search-text.js';
 import {centsFromBs,formatBs} from '../lib/domain.js';
 import {ColorChip,Empty,Field,ModelColors,Notice,ProductImage,QuickOptions,SectionHead,displayDate,rup,uuid} from './ui-common.jsx';
 import {CatalogShare} from './catalog-share.jsx';
+import {UiIcon} from './brand.jsx';
 import {RenameModels} from './catalog-rename.jsx';
 import {StockArrival,StockCount} from './stock-tools.jsx';
 
@@ -105,7 +106,16 @@ function Catalog({data,onSaveColor,onCreateModel,onAdjust,onAdjustBatch,onUpdate
  // Paquete 2: fotos anteriores sin miniatura liviana (el catálogo de clientes usa la foto completa hasta optimizarlas).
  const pendingThumbs=data.models.filter(m=>m.is_active&&m.image_path&&m.fullImageUrl&&!m.thumbUrl);
  const sizes=productSizes(data.models);
- const filtered=data.models.filter(m=>m.is_active!==archived&&matchesSearch(m.name+' '+m.size_label,search)&&(size==='all'||normalizeSize(m.size_label)===size)&&(archived||availability==='all'||(availability==='stock'?!data.stock[m.id]?.blocked&&Number(data.stock[m.id]?.available)>0:availability==='empty'?!data.stock[m.id]?.blocked&&Number(data.stock[m.id]?.available)===0:Boolean(data.stock[m.id]?.blocked))));
+ // Mismos criterios de siempre; separados para mostrar cuántos modelos hay en cada opción de la hoja de filtros.
+ const matchesSize=(m,value)=>value==='all'||normalizeSize(m.size_label)===value;
+ const matchesAvailability=(m,value)=>value==='all'||(value==='stock'?!data.stock[m.id]?.blocked&&Number(data.stock[m.id]?.available)>0:value==='empty'?!data.stock[m.id]?.blocked&&Number(data.stock[m.id]?.available)===0:Boolean(data.stock[m.id]?.blocked));
+ const searched=data.models.filter(m=>m.is_active!==archived&&matchesSearch(m.name+' '+m.size_label,search));
+ const filtered=searched.filter(m=>matchesSize(m,size)&&(archived||matchesAvailability(m,availability)));
+ const countWhere=test=>searched.filter(test).length;
+ const filterSections=[{id:'size',icon:'size',title:'Talla',value:size,defaultValue:'all',onChange:v=>{setSize(v);reset();},
+   options:[{value:'all',label:'Todas las tallas',count:countWhere(m=>archived||matchesAvailability(m,availability))},...sizes.map(v=>({value:v,label:'Talla '+v,count:countWhere(m=>matchesSize(m,v)&&(archived||matchesAvailability(m,availability)))}))]},
+  ...(archived?[]:[{id:'availability',icon:'catalog',title:'Disponibilidad',value:availability,defaultValue:'all',onChange:v=>{setAvailability(v);reset();},
+   options:[['all','Todos'],['stock','Con stock'],['empty','Agotados'],['blocked','En revisión']].map(([value,label])=>({value,label,count:countWhere(m=>matchesSize(m,size)&&matchesAvailability(m,value))}))}])];
  const list=useRecordList(filtered,'created_at'),{view:page}=list;
  function close(){setEditing(null);setSection('');}
  function reset(){list.setPage(1);close();}
@@ -114,7 +124,7 @@ function Catalog({data,onSaveColor,onCreateModel,onAdjust,onAdjustBatch,onUpdate
  const selectedModel=data.models.find(m=>m.id===editing);
  return <>
   <SectionHead eyebrow="CATÁLOGO E INVENTARIO" title={view==='new'?'Registrar producto':view==='edit'?'Editar producto':view==='colors'?'Colores':view==='arrival'?'Cargar llegada':view==='count'?'Conteo de feria':'Productos'}
-   actions={<div className="ev-catalog-actions">{view==='list'&&onAdjustBatch&&<><button type="button" className="button button-outline" disabled={busy} onClick={()=>{close();setView('arrival');}}>📦 Cargar llegada</button><button type="button" className="button button-outline" disabled={busy} onClick={()=>{close();setView('count');}}>🧮 Conteo de feria</button></>}<button type="button" className="button button-outline" disabled={busy} onClick={()=>{close();setSeed(null);setView(view==='list'?'colors':'list');}}>{view==='list'?'Paleta de colores':'← Volver al catálogo'}</button>{view==='list'&&<button className="button button-primary" disabled={busy} onClick={()=>register()}>＋ Registrar producto</button>}</div>}/>
+   actions={<div className="ev-catalog-actions">{view==='list'&&onAdjustBatch&&<><button type="button" className="button button-outline" disabled={busy} onClick={()=>{close();setView('arrival');}}><UiIcon name="arrival"/>Cargar llegada</button><button type="button" className="button button-outline" disabled={busy} onClick={()=>{close();setView('count');}}><UiIcon name="count"/>Conteo de feria</button></>}<button type="button" className="button button-outline" disabled={busy} onClick={()=>{close();setSeed(null);setView(view==='list'?'colors':'list');}}>{view==='list'?'Paleta de colores':'← Volver al catálogo'}</button>{view==='list'&&<button className="button button-primary" disabled={busy} onClick={()=>register()}>＋ Registrar producto</button>}</div>}/>
   {view==='arrival'?<StockArrival data={data} onSave={onAdjustBatch} onRegisterModel={()=>register()} busy={busy} canSeeCosts={canSeeCosts}/>:
    view==='count'?<StockCount data={data} onSave={onAdjustBatch} busy={busy}/>:
    view==='colors'?<ColorLibrary colors={data.colors} onSave={onSaveColor} busy={busy}/>:view==='new'||view==='edit'?<div className="two-columns catalog-forms ev-product-registration">
@@ -123,9 +133,10 @@ function Catalog({data,onSaveColor,onCreateModel,onAdjust,onAdjustBatch,onUpdate
    </section><ExpandableColorLibrary colors={data.colors} onSave={onSaveColor} busy={busy}/>
   </div>:<>
    <CatalogShare/>
-   <div className="toolbar"><label className="search"><span aria-hidden>⌕</span><input type="search" aria-label="Buscar producto" placeholder="Buscar por modelo o talla…" value={search} onChange={e=>{setSearch(e.target.value);reset();}}/></label><span className="muted">{page.total} modelos</span></div>
-   <div className="ev-product-filters"><Field title="Talla"><select value={size} onChange={e=>{setSize(e.target.value);reset();}}><option value="all">Todas las tallas</option>{sizes.map(v=><option key={v}>{v}</option>)}</select></Field>
-   {!archived&&<Field title="Disponibilidad"><select value={availability} onChange={e=>{setAvailability(e.target.value);reset();}}><option value="all">Todos</option><option value="stock">Con stock</option><option value="empty">Agotados</option><option value="blocked">En revisión</option></select></Field>}</div>
+   {/* UX-1: talla, disponibilidad, fecha y registros por página viven en la hoja «Filtros» junto a la búsqueda. */}
+   <div className="toolbar ev-search-row"><label className="search"><span aria-hidden>⌕</span><input type="search" aria-label="Buscar producto" placeholder="Buscar por modelo o talla…" value={search} onChange={e=>{setSearch(e.target.value);reset();}}/></label>
+    <RecordListControls list={list} dateLabel="Fecha de registro" busy={busy} onChange={close} sections={filterSections} total={page.total} noun={['modelo','modelos']}/>
+    <span className="muted">{page.total} modelos</span></div>
    {onOptimizePhotos&&pendingThumbs.length>0&&<div className="ev-archive-pending" role="status"><span>{pendingThumbs.length} foto(s) sin versión liviana para clientes. Optimízalas para que el catálogo cargue más rápido en celular.</span><button type="button" className="button button-primary" disabled={busy} onClick={()=>onOptimizePhotos(pendingThumbs)}>Optimizar fotos para clientes</button></div>}
    {!archived&&onUpdateModel&&<RenameModels data={data} onSave={onUpdateModel} busy={busy}/>}
    {pendingPhotos.length>0&&<div className="ev-archive-pending" role="status"><span>{pendingPhotos.length} fotografía(s) de archivo pendientes de limpieza.</span><button type="button" className="button button-outline" disabled={busy} onClick={()=>onCleanup(pendingPhotos)}>Reintentar limpieza</button></div>}
@@ -147,7 +158,6 @@ function Catalog({data,onSaveColor,onCreateModel,onAdjust,onAdjustBatch,onUpdate
      {opened&&section==='history'&&<ProductHistory key={m.id+'-'+m.updated_at} model={m}/>}
      {opened&&section==='reactivate'&&<ReactivateForm model={m} onSave={onReactivate} busy={busy}/>}
     </div></article>})}</div>:<Empty title="No se encontraron productos" detail="Cambia los filtros o registra un modelo."/>}
-   <RecordListControls list={list} dateLabel="Fecha de registro" busy={busy} onChange={close}/>
    <ListPager view={page} onPage={p=>{list.setPage(p);close();}} label="Páginas de productos" busy={busy}/>
    <nav className="ev-order-archive-toolbar" aria-label="Vista de productos"><button type="button" className="button button-outline" aria-pressed={!archived} disabled={busy} onClick={()=>{setArchived(false);reset();}}>Productos activos</button><button type="button" className="button button-outline" aria-pressed={archived} disabled={busy} onClick={()=>{setArchived(true);reset();}}>Inhabilitados ({data.models.filter(m=>!m.is_active).length})</button></nav>
   </>}

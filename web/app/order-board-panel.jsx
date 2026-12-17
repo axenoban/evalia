@@ -9,6 +9,7 @@ import {boliviaDay} from '../lib/record-date-filters.js';
 import {shippingGroups} from '../lib/shipping.js';
 import {useConfirmation} from './confirmation-dialog.jsx';
 import {displayDate} from './ui-common.jsx';
+import {UiIcon} from './brand.jsx';
 
 // La lista se vuelve a leer con cada actualización del panel (después de marcar una talla o cobrar).
 export function useOrderBoard(workspace,enabled){
@@ -89,7 +90,7 @@ export function PreparationPanel({board,colors,customers,error,onPreparation=nul
  }
  // Cerrado al entrar (decisión del propietario 16-12-2026): el resumen de la cabecera basta y deja ver los pedidos.
  return <details className="ev-prep-board">
-  <summary><span className="ev-prep-title">📋 Qué preparar</span>
+  <summary><span className="ev-prep-title"><span className="ev-head-icon" aria-hidden="true"><UiIcon name="clipboard"/></span> Qué preparar</span>
    <span className="ev-prep-summary">{pending.length?lists.map(l=><span key={l.group}><b>{l.label}:</b> {l.items.length?piecesLabel(l.totals):'listo'}</span>):<span>Todo preparado</span>}</span>
    <span aria-hidden="true" className="ev-prep-chevron">⌄</span></summary>
   <div className="ev-prep-body">
@@ -125,7 +126,7 @@ export function ShippingPanel({board,customers,onPrintLabels,busy}){
  const total=groups.reduce((n,g)=>n+g.orders.length,0),units=groups.reduce((n,g)=>n+g.orders.reduce((u,x)=>u+x.units,0),0);
  const print=items=>onPrintLabels(items.map(({order,customer})=>({order,customer})));
  return <details className="ev-prep-board ev-ship-board">
-  <summary><span className="ev-prep-title">📦 Por enviar</span>
+  <summary><span className="ev-prep-title"><span className="ev-head-icon" aria-hidden="true"><UiIcon name="truck"/></span> Por enviar</span>
    <span className="ev-prep-summary"><span><b>{all.reduce((n,g)=>n+g.orders.length,0)}</b> pedidos · {all.length} {all.length===1?'destino':'destinos'}</span>{readyCount>0&&<span><b>{readyCount}</b> listos</span>}</span>
    <span aria-hidden="true" className="ev-prep-chevron">⌄</span></summary>
   <div className="ev-prep-body">

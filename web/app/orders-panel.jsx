@@ -293,14 +293,20 @@ function Orders({data:workspace,focusOrder,onClearFocus,onRepeat,onReport,onComp
  return <><header className="ev-orders-heading"><p className="eyebrow">{showArchived?'HISTORIAL COMERCIAL':'PEDIDOS CONFIRMADOS'}</p><h1>{showArchived?'Pedidos archivados':'Pedidos'}</h1></header>
   {focusOrder&&<button type="button" className="button button-outline" onClick={()=>{onClearFocus();list.clear();}}>Ver todos los pedidos</button>}
   {canManage&&!showArchived&&!focusOrder&&<LegacyCommitments data={workspace} onConvert={onConvertLegacy} busy={busy}/>}
-  {!focusOrder&&<label className="search ev-order-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="Buscar pedidos por cliente" placeholder="Buscar por cliente o WhatsApp…" value={search} onChange={e=>setSearch(e.target.value)}/></label>}
+  {/* UX-1: búsqueda y botón «Filtros» en una sola fila; la hoja reúne estado (con conteos), fecha y registros. */}
+  <div className="ev-search-row">
+   {!focusOrder&&<label className="search ev-order-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="Buscar pedidos por cliente" placeholder="Buscar por cliente o WhatsApp…" value={search} onChange={e=>setSearch(e.target.value)}/></label>}
+   <RecordListControls list={list} dateLabel={showArchived?"Fecha de archivo":"Fecha de confirmación del pedido"} busy={busy} onChange={()=>setEditingId(null)}
+    sections={focusOrder?[]:[{id:'status',icon:'status',title:showArchived?'Tipo de pedido archivado':'Estado del pedido',value:filter,defaultValue:showArchived?'completed':'all',
+     options:(showArchived?ARCHIVE_FILTERS:ORDER_FILTERS).map(([value,label])=>({value,label,count:showArchived?undefined:prep.summary?.counts?.[value]})),onChange:changeFilter}]}
+    total={list.loading?null:view?.total??null} noun={['pedido','pedidos']}/>
+  </div>
   {tooMany&&<p className="small-note" role="status">{matched.length} clientes coinciden con «{query}». Escribe más letras o el número de WhatsApp para filtrar los pedidos.</p>}
   {!focusOrder&&!showArchived&&<PreparationPanel board={prep.board} error={prep.error} colors={workspace.colors} customers={workspace.customers} onPreparation={onPreparation} busy={busy}/>}
   {canManage&&onPrintLabels&&!focusOrder&&!showArchived&&<ShippingPanel board={prep.board} customers={workspace.customers} onPrintLabels={onPrintLabels} busy={busy}/>}
   {!focusOrder&&<OrderFilterChips archived={showArchived} value={filter} onChange={changeFilter} busy={busy} counts={showArchived?null:prep.summary?.counts}/>}
   {!focusOrder&&!showArchived&&filter==='completed'&&canManage&&onArchiveCompleted&&<BulkArchiveCompleted count={prep.summary?.counts.completed} onArchive={onArchiveCompleted} busy={busy}/>}
   {waitingIds&&<p className="small-note" role="status">{tooManyMissing?'Hay más de '+BOARD_ID_LIMIT+' pedidos con esa talla pendiente; usa «Por preparar».':prep.error?'No se pudo calcular qué falta preparar: '+prep.error:'Calculando qué falta preparar…'}</p>}
-  <RecordListControls list={list} dateLabel={showArchived?"Fecha de archivo":"Fecha de confirmación del pedido"} busy={busy} onChange={()=>setEditingId(null)}/>
   {list.loading&&!waitingIds&&<p className="small-note" role="status">{list.refreshing?'Actualizando pedidos; las acciones quedan temporalmente desactivadas.':'Cargando página de pedidos…'}</p>}
   {list.error&&<div role="alert" className="surface pad"><p>No se pudieron actualizar los pedidos. {view?'Los datos visibles no están verificados. ':''}{list.error}</p><button type="button" className="button button-outline" disabled={busy} onClick={list.retry}>Reintentar</button></div>}
   {!list.range.valid||!view?null:view.total?<div className="record-list ev-order-accordion-list" aria-label="Lista de pedidos">
@@ -348,7 +354,7 @@ function Orders({data:workspace,focusOrder,onClearFocus,onRepeat,onReport,onComp
         {prepGroups.map(({group,label})=>{const done=isGroupPrepared(o,group),since=preparedSince(o,group);return <button type="button" key={group} className="ev-preparation-toggle" data-prepared={done} disabled={pageBusy}
          title={done&&since?'Preparado '+displayDate(since):undefined}
          aria-label={(done?'Volver a en preparación talla ':'Marcar preparada talla ')+label+': '+(customer?.name||'Cliente')} onClick={e=>{e.preventDefault();e.stopPropagation();onPreparation(o,group,label);}}>
-         <strong>{done?'✓ '+label+' lista':label+' por preparar'}</strong><small>{done?'Deshacer':'Marcar preparado'}</small></button>;})}
+         <strong>{done?label+' lista':label+' por preparar'}</strong><small>{done?'Deshacer':'Marcar preparado'}</small></button>;})}
        </span>:<Status value={o.status}/>}
        {o.archived_at&&<span className="ev-order-archive-label">Archivado</span>}
       </span>

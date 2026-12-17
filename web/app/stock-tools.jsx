@@ -12,6 +12,7 @@ import {boliviaDay} from '../lib/record-date-filters.js';
 import {centsFromBs,formatBs} from '../lib/domain.js';
 import {useConfirmation} from './confirmation-dialog.jsx';
 import {Field,Notice,uuid} from './ui-common.jsx';
+import {UiIcon} from './brand.jsx';
 
 const COST=/^\d{1,6}(?:[.,]\d{1,2})?$/;
 const sortModels=list=>[...list].sort((a,b)=>a.name.localeCompare(b.name,'es')||String(a.size_label).localeCompare(String(b.size_label),'es'));
@@ -77,7 +78,7 @@ export function StockArrival({data,onSave,onRegisterModel,busy,canSeeCosts=false
   try{await navigator.clipboard.writeText(arrivalText(plan,boliviaDay(new Date())));setHint('Resumen copiado.');}catch{setHint('No se pudo copiar en este navegador.');}
  }
  return <section className="surface pad ev-stock-tool" aria-label="Cargar llegada">
-  <header className="ev-stock-tool-head"><div><h2>📦 Cargar llegada</h2>
+  <header className="ev-stock-tool-head"><div><h2><span className="ev-head-icon" aria-hidden="true"><UiIcon name="arrival"/></span> Cargar llegada</h2>
    <p className="small-note">Escribe lo que llegó de cada modelo (docenas y, si hay, prendas sueltas). Revisa los totales por talla contra la nota del proveedor y guarda todo junto.</p></div>
    {onRegisterModel&&<button type="button" className="button button-outline" disabled={busy} onClick={onRegisterModel}>＋ Modelo nuevo</button>}
   </header>
@@ -131,7 +132,7 @@ export function StockCount({data,onSave,busy}){
   if(ok){requestIds.current.clear();setCounts({});setHint('Conteo registrado. Las ventas físicas aparecen en el Resumen del día y en Estadísticas.');}
  }
  return <section className="surface pad ev-stock-tool" aria-label="Conteo de feria">
-  <header className="ev-stock-tool-head"><div><h2>🧮 Conteo de feria</h2>
+  <header className="ev-stock-tool-head"><div><h2><span className="ev-head-icon" aria-hidden="true"><UiIcon name="count"/></span> Conteo de feria</h2>
    <p className="small-note">Al volver de la feria, cuenta lo que queda de cada modelo y escríbelo en prendas. Deja vacío lo que no contaste.</p></div>
    <label className="qr-confirm"><input type="checkbox" checked={includeEmpty} onChange={e=>setIncludeEmpty(e.target.checked)}/>Incluir agotados</label>
   </header>

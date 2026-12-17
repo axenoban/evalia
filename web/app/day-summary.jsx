@@ -5,6 +5,7 @@ import {useEffect,useState} from 'react';
 import {loadDaySummary} from '../lib/api.js';
 import {dayLabel,daySummaryHtml,daySummaryRows,daySummaryText} from '../lib/day-summary.js';
 import {boliviaDay} from '../lib/record-date-filters.js';
+import {UiIcon} from './brand.jsx';
 
 export function DaySummary({version}){
  const today=boliviaDay(new Date());
@@ -29,7 +30,7 @@ export function DaySummary({version}){
   popup.opener=null;popup.document.open();popup.document.write(daySummaryHtml(s));popup.document.close();popup.focus();popup.print();
  }
  return <details className="ev-day-summary surface" onToggle={e=>setOpen(e.currentTarget.open)}>
-  <summary><span className="ev-prep-title">🧾 Resumen del día</span><span className="muted">Cobros por medio de pago, ventas, entregas y llegadas</span><span aria-hidden="true" className="ev-prep-chevron">⌄</span></summary>
+  <summary><span className="ev-prep-title"><span className="ev-head-icon" aria-hidden="true"><UiIcon name="receipt"/></span> Resumen del día</span><span className="muted">Cobros por medio de pago, ventas, entregas y llegadas</span><span aria-hidden="true" className="ev-prep-chevron">⌄</span></summary>
   {open&&<div className="ev-day-summary-body">
    <div className="ev-day-summary-tools">
     <label className="field"><span className="field-label">Día</span>

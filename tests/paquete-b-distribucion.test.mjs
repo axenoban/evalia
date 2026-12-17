@@ -54,14 +54,26 @@ test('B3: menú móvil de 5 accesos legibles, táctiles y cerrable con Escape',(
  assert.match(css.globals,/min-height:48px/);
  assert.match(css.globals,/\.ev-mobile-more-menu button\{[^}]*min-height:44px/);
 });
-test('B4: filtros plegables solo en móvil y preferencia de página protegida',()=>{
+// UX-1 (17-12-2026): los filtros plegables pasan a una hoja (teléfono: desde abajo; PC: panel lateral).
+test('B4 / UX-1: hoja de filtros accesible, objetivos táctiles y preferencia de página protegida',()=>{
  assert.match(controls,/const SIZE_KEY='evalia:registros-por-pagina'/);
  assert.match(controls,/try\{const n=Number\(window\.localStorage\.getItem\(SIZE_KEY\)\);return PAGE_SIZES\.includes\(n\)\?n:null;\}catch\{return null;\}/);
  assert.match(controls,/rememberSize\(value\)/);
- assert.match(controls,/aria-expanded=\{open\|\|!list\.range\.valid\}/);
- assert.match(css.list,/\.ev-list-filters \.ev-list-filters-toggle\{display:none\}/);
- assert.match(css.list,/\.ev-list-filters \.ev-list-filters-toggle\{display:inline-flex;min-height:44px/);
- assert.match(css.list,/@media\(max-width:620px\)\{[\s\S]*\.ev-list-filters:not\(\.is-open\) \.ev-list-controls\{display:none\}/);
+ // Diálogo modal nativo: foco dentro de la hoja y Escape la cierra; el botón anuncia su estado.
+ assert.match(controls,/aria-haspopup="dialog" aria-expanded=\{open\}/);
+ assert.match(controls,/<dialog ref=\{dialog\}/);
+ assert.match(controls,/node\.showModal\(\)/);
+ assert.match(controls,/aria-label="Cerrar filtros"/);
+ // Opciones con radio nativo (teclado y lector de pantalla) y rango inválido visible con «Ver …» bloqueado.
+ assert.match(controls,/<input type="radio" name=\{name\} value=\{o\.value\} checked=\{checked\}/);
+ assert.match(controls,/\{invalid&&!open&&<p role="alert"/);
+ assert.match(controls,/className="ev-filter-apply" disabled=\{invalid\}/);
+ assert.match(css.list,/\.ev-filter-trigger\{[^}]*min-height:44px/);
+ assert.match(css.list,/\.ev-filter-option\{[^}]*min-height:48px/);
+ assert.match(css.list,/\.ev-filter-apply\{[^}]*min-height:48px/);
+ assert.match(css.list,/\.ev-filter-option:has\(input:focus-visible\)\{outline:3px solid/);
+ assert.match(css.list,/@media\(min-width:700px\)\{[\s\S]*\.ev-filter-sheet\[open\]\{inset:0 0 0 auto/);
+ assert.match(css.list,/@media\(prefers-reduced-motion:reduce\)\{\.ev-filter-sheet\[open\]\{animation:none\}/);
 });
 test('B1/B4: estilos responsive con objetivos táctiles en móvil y PC',()=>{
  assert.match(css.orders,/\.ev-next-step-actions>\.button\{flex:1 1 200px;min-height:48px/);

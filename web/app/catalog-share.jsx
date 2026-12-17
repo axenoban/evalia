@@ -2,6 +2,7 @@
 // Enlace público del catálogo (Resumen, Productos y Clientes).
 
 import {useState} from 'react';
+import {UiIcon} from './brand.jsx';
 
 // R2: compartir el catálogo público (/catalogo). Es información pública: cualquier miembro del personal puede enviarla.
 // Pedir sigue requiriendo el enlace personal; el mensaje lo indica para que el cliente lo solicite.
@@ -16,7 +17,7 @@ function CatalogShare({onOpenCustomers=null}){
    <div><strong>Catálogo para clientes</strong><small>Fotos, colores, precios y disponibilidad. Para pedir, cada cliente usa su enlace personal.</small></div>
    <div className="ev-share-actions">
     <button type="button" className="button button-primary" aria-expanded={open} onClick={()=>{setOpen(v=>!v);setHint('');}}>{open?'Cerrar':'↗ Compartir catálogo'}</button>
-    {onOpenCustomers&&<button type="button" className="button button-outline" onClick={onOpenCustomers}>🔗 Enlaces personales</button>}
+    {onOpenCustomers&&<button type="button" className="button button-outline" onClick={onOpenCustomers}><UiIcon name="link"/>Enlaces personales</button>}
    </div>
   </div>
   {open&&<div className="ev-share-body">

@@ -52,7 +52,7 @@ function AlertsPanel({version,setTab,onOpenOrder,canManage}){
   </li>;
  return <section className={'ev-alerts ev-alerts-compact'+(open?' is-open':'')} aria-labelledby="ev-alerts-heading">
   <div className="ev-alerts-bar">
-   <h2 id="ev-alerts-heading">🔔 Para atender hoy</h2>
+   <h2 id="ev-alerts-heading"><span className="ev-head-icon" aria-hidden="true"><UiIcon name="bell"/></span> Para atender hoy</h2>
    {visible.length?<ul className="ev-alert-chips">{visible.map(item=><li key={item.key}>
      <button type="button" className={'ev-alert-chip ev-alert-chip-'+item.tone} onClick={()=>setTab(item.tab)}>{item.title}</button></li>)}</ul>:
     <span className="small-note">Todo atendido por ahora.</span>}
@@ -137,7 +137,7 @@ function Dashboard({data,setTab,onStartOrder,onOpenOrder,canManage=true}){
       const amount=Number(p.amount_bs);
       const amountLabel=Number.isFinite(amount)&&amount>=0?'Bs '+new Intl.NumberFormat('es-BO',{maximumFractionDigits:2}).format(amount):'Importe pendiente';
       return <div className="ev-payment-row" key={p.id}>
-       <span className="ev-payment-icon" aria-hidden="true">▣</span>
+       <span className="ev-payment-icon" aria-hidden="true"><UiIcon name="payments"/></span>
        <div><strong>{customer?.name||'Pago informado'}</strong><small>{amountLabel}</small></div>
        <span className={'ev-payment-tag '+(p.status==='observed'?'ev-payment-observed':'')}>{p.status==='observed'?'En observación':'Por verificar'}</span>
       </div>;

@@ -1,8 +1,9 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useEffect,useId,useRef,useState} from 'react';
 import ReactPaginate from 'react-paginate';
 import {loadOrdersPage} from '../lib/api.js';
 import {pageOf} from '../lib/workspace-pagination.js';
+import {UiIcon} from './brand.jsx';
 import {dateRange,matchesDate,PAGE_SIZES} from '../lib/record-date-filters.js';
 
 // Preferencia visual por dispositivo: solo la cantidad por página, nunca datos comerciales.
@@ -63,32 +64,89 @@ export function useServerOrderList(workspace,archived,orderId=null,customerIds=n
  return {...filters,view:prior?.value?.view??null,details:prior?.value?.details??null,
   loading,refreshing:loading&&Boolean(prior?.value),error:current?.error??'',retry:()=>setRetry(n=>n+1)};
 }
-export function RecordListControls({list,dateLabel,busy,onChange}){
+const DATE_PRESETS=[['all','Todas'],['today','Hoy'],['week','7 días'],['month','Este mes'],['custom','Rango']];
+const DATE_SUMMARY={all:'Todas las fechas',today:'Hoy',week:'Últimos 7 días',month:'Este mes',custom:'Rango personalizado'};
+const plural=(n,[one,many])=>n+' '+(n===1?one:many);
+// Opciones como filas tocables (radio nativo: teclado con flechas y lector de pantalla sin código extra).
+function FilterOptions({name,section,busy,onPick}){
+ return <div className="ev-filter-options" role="radiogroup" aria-label={section.title}>
+  {section.options.map(o=>{const checked=section.value===o.value;return <label key={o.value} className={'ev-filter-option'+(checked?' is-checked':'')}>
+   <input type="radio" name={name} value={o.value} checked={checked} disabled={busy||o.disabled} onChange={()=>onPick(o.value)}/>
+   <span className="ev-filter-check" aria-hidden="true"><UiIcon name="check"/></span>
+   <span className="ev-filter-option-label">{o.label}</span>
+   {Number.isInteger(o.count)&&<span className="ev-filter-option-count">{o.count}</span>}
+  </label>;})}
+ </div>;
+}
+// Control segmentado: la opción elegida queda sólida en ciruela (referencia «antes y después», 17-12-2026).
+function Segmented({name,label,options,value,busy,onPick}){
+ return <div className="ev-segmented" role="radiogroup" aria-label={label}>
+  {options.map(([v,text])=><label key={v} className={'ev-segment'+(String(value)===String(v)?' is-checked':'')}>
+   <input type="radio" name={name} value={v} checked={String(value)===String(v)} disabled={busy} onChange={()=>onPick(v)}/><span>{text}</span></label>)}
+ </div>;
+}
+function SectionTitle({icon,title,summary}){
+ return <span className="ev-filter-section-title"><span className="ev-filter-section-icon" aria-hidden="true"><UiIcon name={icon}/></span>
+  <strong>{title}</strong>{summary&&<span className="ev-filter-section-summary">{summary}</span>}</span>;
+}
+// Hoja de filtros compartida (UX-1): en teléfono sube desde abajo; en PC se abre como panel lateral.
+// sections: filtros propios de cada lista ({id,icon,title,value,defaultValue,options,onChange}).
+// Los cambios se aplican al momento; «Ver N …» solo cierra y muestra el resultado ya filtrado.
+export function RecordListControls({list,dateLabel,busy,onChange,sections=[],total=null,noun=['registro','registros']}){
+ const id=useId().replace(/:/g,'');
+ const dialog=useRef(null);
  const [open,setOpen]=useState(false);
  function change(fn){fn();onChange?.();}
- const active=(list.preset!=='all'?1:0)+(list.size!==25?1:0);
- // En móvil los filtros se pliegan tras un botón; en PC siempre están visibles (CSS).
- return <div className={'ev-list-filters'+(open||!list.range.valid?' is-open':'')}>
-  <button type="button" className="button button-outline ev-list-filters-toggle" aria-expanded={open||!list.range.valid} onClick={()=>setOpen(v=>!v)}>
-   Filtros{active?' ('+active+')':''} <span aria-hidden="true">{open?'⌃':'⌄'}</span></button>
-  <div className="ev-list-controls" role="group" aria-label="Filtros y cantidad de registros">
-  <label className="field"><span className="field-label">{dateLabel}</span>
-   <select value={list.preset} disabled={busy} onChange={e=>change(()=>list.changePreset(e.target.value))}>
-    <option value="all">Todas las fechas</option><option value="today">Hoy</option><option value="week">Últimos 7 días</option><option value="month">Este mes</option><option value="custom">Rango personalizado</option>
-   </select>
-  </label>
-  <label className="field"><span className="field-label">Registros por página</span>
-   <select value={list.size} disabled={busy} onChange={e=>change(()=>list.changeSize(Number(e.target.value)))}>
-    {PAGE_SIZES.map(n=><option key={n} value={n}>{n}</option>)}
-   </select>
-  </label>
-  {list.preset==='custom'&&<>
-   <label className="field"><span className="field-label">Desde</span><input type="date" value={list.from} max={list.to||undefined} disabled={busy} onChange={e=>change(()=>list.changeFrom(e.target.value))}/></label>
-   <label className="field"><span className="field-label">Hasta</span><input type="date" value={list.to} min={list.from||undefined} disabled={busy} onChange={e=>change(()=>list.changeTo(e.target.value))}/></label>
-  </>}
-  {list.preset!=='all'&&<button type="button" className="button button-outline" disabled={busy} onClick={()=>change(list.clear)}>Quitar filtro de fechas</button>}
-  {!list.range.valid&&<p role="alert" className="form-error ev-list-filter-error">Selecciona un rango válido: la fecha inicial no puede superar la final.</p>}
+ const changedSections=sections.filter(s=>s.value!==s.defaultValue);
+ const active=(list.preset!=='all'?1:0)+changedSections.length;
+ function clearAll(){change(()=>{changedSections.forEach(s=>s.onChange(s.defaultValue));list.clear();});}
+ useEffect(()=>{
+  const node=dialog.current;if(!node)return;
+  if(open&&!node.open){if(typeof node.showModal==='function')node.showModal();else node.setAttribute('open','');}
+  if(!open&&node.open)node.close?.();
+ },[open]);
+ const invalid=!list.range.valid;
+ return <div className="ev-list-filters">
+  <div className="ev-filter-bar">
+   <button type="button" className="ev-filter-trigger" aria-haspopup="dialog" aria-expanded={open} aria-controls={id} onClick={()=>setOpen(true)}>
+    <UiIcon name="filter"/><span>Filtros</span>{active>0&&<span className="ev-filter-badge" aria-label={plural(active,['filtro activo','filtros activos'])}>{active}</span>}</button>
+   {active>0&&<button type="button" className="ev-filter-clear-inline" disabled={busy} onClick={clearAll}>Quitar filtros</button>}
   </div>
+  {invalid&&!open&&<p role="alert" className="form-error ev-list-filter-error">Selecciona un rango válido: la fecha inicial no puede superar la final.</p>}
+  <dialog ref={dialog} id={id} className="ev-filter-sheet" aria-labelledby={id+'-title'} onClose={()=>setOpen(false)}
+   onClick={e=>{if(e.target===e.currentTarget)setOpen(false);}}>
+   <div className="ev-filter-sheet-inner">
+    <header className="ev-filter-sheet-head">
+     <span className="ev-filter-head-icon" aria-hidden="true"><UiIcon name="filter"/></span>
+     <h2 id={id+'-title'}>Filtros</h2>
+     <button type="button" className="ev-icon-button" aria-label="Cerrar filtros" onClick={()=>setOpen(false)}><UiIcon name="close"/></button>
+    </header>
+    <div className="ev-filter-sheet-body">
+     {sections.map(s=><section key={s.id} className="ev-filter-section" aria-label={s.title}>
+      <SectionTitle icon={s.icon||'status'} title={s.title}/>
+      <FilterOptions name={id+'-'+s.id} section={s} busy={busy} onPick={v=>change(()=>s.onChange(v))}/>
+     </section>)}
+     <details className="ev-filter-section ev-filter-collapsible" open={list.preset!=='all'||undefined}>
+      <summary><SectionTitle icon="calendar" title={dateLabel} summary={DATE_SUMMARY[list.preset]}/><span className="ev-filter-caret" aria-hidden="true"><UiIcon name="chevron"/></span></summary>
+      <Segmented name={id+'-date'} label={dateLabel} options={DATE_PRESETS} value={list.preset} busy={busy} onPick={v=>change(()=>list.changePreset(v))}/>
+      {list.preset==='custom'&&<div className="ev-filter-dates">
+       <label className="field"><span className="field-label">Desde</span><input type="date" value={list.from} max={list.to||undefined} disabled={busy} onChange={e=>change(()=>list.changeFrom(e.target.value))}/></label>
+       <label className="field"><span className="field-label">Hasta</span><input type="date" value={list.to} min={list.from||undefined} disabled={busy} onChange={e=>change(()=>list.changeTo(e.target.value))}/></label>
+      </div>}
+      {invalid&&<p role="alert" className="form-error ev-list-filter-error">Selecciona un rango válido: la fecha inicial no puede superar la final.</p>}
+     </details>
+     <section className="ev-filter-section" aria-label="Registros por página">
+      <SectionTitle icon="rows" title="Registros por página"/>
+      <Segmented name={id+'-size'} label="Registros por página" options={PAGE_SIZES.map(n=>[n,String(n)])} value={list.size} busy={busy} onPick={v=>change(()=>list.changeSize(Number(v)))}/>
+     </section>
+    </div>
+    <footer className="ev-filter-sheet-foot">
+     <button type="button" className="ev-filter-reset" disabled={busy||!active} onClick={clearAll}>Limpiar todo</button>
+     <button type="button" className="ev-filter-apply" disabled={invalid} onClick={()=>setOpen(false)}>
+      {Number.isInteger(total)?'Ver '+plural(total,noun):'Ver resultados'}<UiIcon name="chevron"/></button>
+    </footer>
+   </div>
+  </dialog>
  </div>;
 }
 export function ListPager({view,onPage,label,busy}){

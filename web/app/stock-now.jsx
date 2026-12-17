@@ -118,13 +118,13 @@ export function StockNow({models,stock,hasModels,onOpen,onManage}){
   mode==='photos'?<PhotoTrack rows={photoOrder(view)} onOpen={onOpen}/>:
   <div className="ev-sn-body">
    <div className={'ev-sn-today'+(view.today.length?'':' is-empty')}>
-    <h3><span aria-hidden="true">📦</span> Llegó hoy · para alistar ya
+    <h3><span className="ev-head-icon" aria-hidden="true"><UiIcon name="arrival"/></span> Llegó hoy · para alistar ya
      {view.today.length>0&&<small>{view.today.length} modelo(s){!view.todayUnknown&&view.todayUnits>0?' · '+formatAvailableDozens(view.todayUnits):''}</small>}</h3>
     {view.today.length?<ul className="ev-sn-list">{view.today.map(r=><StockRow key={r.model.id} row={r} onOpen={onOpen}/>)}</ul>:
      <p className="ev-sn-empty">Hoy no se cargó mercadería nueva. Lo disponible está en tienda.</p>}
    </div>
    {view.groups.length>0&&<div className="ev-sn-store">
-    <h3><span aria-hidden="true">🏬</span> En tienda <small>llegó antes de hoy</small></h3>
+    <h3><span className="ev-head-icon" aria-hidden="true"><UiIcon name="store"/></span> En tienda <small>llegó antes de hoy</small></h3>
     {view.groups.map(g=><StoreGroup key={g.key} group={g} onOpen={onOpen}/>)}
    </div>}
   </div>}

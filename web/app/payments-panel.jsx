@@ -71,19 +71,20 @@ function PaymentReview({data,onReview,onSaveQr,busy,canManageQr}){
  }
  const [filter,setFilter]=useState('pending');
  const pending=['pending','observed'];
- const payments=data.payments.filter(p=>!data.orders.some(o=>o.archived_at&&(o.id===p.order_id||(o.origin_reservation_id&&o.origin_reservation_id===p.reservation_id)))&&(filter==='all'||(filter==='pending'?pending.includes(p.status):p.status===filter)));
+ const visible=data.payments.filter(p=>!data.orders.some(o=>o.archived_at&&(o.id===p.order_id||(o.origin_reservation_id&&o.origin_reservation_id===p.reservation_id))));
+ const inFilter=(p,value)=>value==='all'||(value==='pending'?pending.includes(p.status):p.status===value);
+ const payments=visible.filter(p=>inFilter(p,filter));
+ // UX-1: el estado se elige en la hoja «Filtros», con cuántos avisos hay en cada opción.
+ const statusSection={id:'status',icon:'payments',title:'Estado del pago',value:filter,defaultValue:'pending',onChange:v=>{setFilter(v);list.setPage(1);},
+  options:[['pending','Pendientes y en observación'],['approved','Aprobados'],['rejected','Rechazados'],['all','Todos']].map(([value,label])=>({value,label,count:visible.filter(p=>inFilter(p,value)).length}))};
  const list=useRecordList(payments,'created_at');
  const {view}=list;
  return <><SectionHead eyebrow="CONCILIACIÓN MANUAL" title="Pagos"/>
   <p className="small-note ev-payment-rule" role="note">Un aviso o comprobante <strong>no confirma</strong> dinero ingresado. Comprueba la recepción fuera del sistema antes de aprobar.</p>
   <QrAdmin settings={data.qrSettings} onSave={onSaveQr} busy={busy} canManage={canManageQr}/>
-  <div className="toolbar"><label className="field"><span className="field-label">Filtrar estado</span>
-   <select value={filter} disabled={busy} onChange={e=>{setFilter(e.target.value);list.setPage(1);}}>
-    <option value="pending">Pendientes y en observación</option>
-    <option value="approved">Aprobados</option><option value="rejected">Rechazados</option>
-    <option value="all">Todos</option></select></label>
-   <span className="muted">{view.total} declaración(es)</span></div>
-  <RecordListControls list={list} dateLabel="Fecha de declaración del pago" busy={busy}/>
+  <div className="toolbar ev-search-row ev-payments-toolbar">
+   <RecordListControls list={list} dateLabel="Fecha de declaración del pago" busy={busy} sections={[statusSection]} total={view.total} noun={['pago','pagos']}/>
+   <span className="muted">{statusSection.options.find(o=>o.value===filter)?.label} · {view.total} declaración(es)</span></div>
   <div className="record-list">{view.items.map(p=>{
    const order=data.orders.find(o=>o.id===p.order_id);
    const res=data.reservations.find(r=>r.id===p.reservation_id);

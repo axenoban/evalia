@@ -39,6 +39,8 @@ const FULL_REFRESH_MS=5*60*1000;
 // Menú inferior en móvil/tablet: 4 accesos directos y «Más» con el resto (Pagos, Clientes, Usuarios).
 // En PC se usa el menú lateral completo; esta barra solo se muestra bajo 1000 px.
 const MOBILE_PRIMARY=['home','catalog','booking','orders'];
+// Nombre del rol para el pie del menú lateral (sin términos técnicos).
+const ROLE_NAMES={owner:'Propietario',operator:'Administrador',seller:'Vendedor'};
 function MobileNav({menu,tab,onNavigate}){
  const [open,setOpen]=useState(false);
  const ref=useRef(null);
@@ -72,7 +74,7 @@ function Login({onLogin,onRetryLogout,logoutPending,busy,error,booting=false}){
  return <main className="login-screen"><section className="login-card">
   <div className="brand brand-large"><BrandMark/><div><b>EVALIA</b><small>GESTIÓN COMERCIAL</small></div></div>
   <p className="eyebrow">ACCESO ADMINISTRATIVO</p><h1>Tu catálogo, tus pedidos, tu control.</h1>
-  <p className="description">Inicia sesión para trabajar con información real de tu base de datos Supabase.</p>
+  <p className="description">Inicia sesión para trabajar con la información real de tu negocio.</p>
   {process.env.NEXT_PUBLIC_EVALIA_STATIC_PREVIEW==='1'&&<Notice>Vista administrativa en GitHub Pages. El portal privado del cliente requiere alojamiento Next.js con servidor.</Notice>}
   <form id="evalia-login" name="evalia-login" method="post" autoComplete="on" onSubmit={e=>{
     e.preventDefault();
@@ -301,7 +303,7 @@ function EvaliaWorkspace(){
   return mutation(async()=>{
    const req=values.requestId||uuid(),path=values.photo?await uploadPhoto(values.photo,req):null;
    await createModel({...values,imagePath:path,requestId:req});
-  },'El modelo y su stock se registraron en Supabase.');
+  },'El modelo y su stock quedaron registrados.');
  }
  async function saveModelEdit(params){
   const actor=authorizedUser.current;let cleanupPending=false;
@@ -480,7 +482,7 @@ function EvaliaWorkspace(){
    <nav className="sidebar-nav" aria-label="Navegación principal">{menu.map(([id,label,symbol])=>
     <button key={id} onClick={()=>navigate(id)} aria-current={tab===id?'page':undefined}
       className={tab===id?'active':''}><span className="nav-icon"><UiIcon name={id}/></span>{label}</button>)}</nav>
-   <div className="sidebar-bottom"><span className="connected-dot"/><div><strong>Base de datos conectada</strong><small>Sesión administrativa</small></div></div>
+   <div className="sidebar-bottom"><span className="connected-dot"/><div><strong>Conectado</strong><small>{ROLE_NAMES[role]||'Sesión activa'}</small></div></div>
   </aside>
   <div className="workspace">
    <header className="topbar"><div className="breadcrumb"><BrandMark className="ev-mobile-brand"/>EVALIA <span>/</span>
@@ -488,10 +490,11 @@ function EvaliaWorkspace(){
     {data&&<GlobalSearch data={data} canManage={canManage}
      onCustomer={c=>seedSearch('customers',c.name)} onOrder={viewOrder}
      onModel={m=>canManage?seedSearch('catalog',m.name,!m.is_active):startOrderWithModel(m)}/>}
-    <div className="top-actions"><span className="live-label"><span className="connected-dot"/> Supabase</span>
-     <button className="button button-ghost" onClick={refreshManually} disabled={busy}>↻ Actualizar</button>
+    {/* UX-1: acciones como botones de icono de 44 px; en teléfono el texto se oculta y queda como nombre accesible. */}
+    <div className="top-actions"><span className="live-label" title="Datos en línea"><span className="connected-dot"/> En línea</span>
+     <button className="button button-ghost ev-top-action" onClick={refreshManually} disabled={busy} aria-label="Actualizar datos"><UiIcon name="refresh"/><span className="ev-top-label">Actualizar</span></button>
      {canEnrollMfa&&<button className="button button-ghost" onClick={startOptionalMfa} disabled={busy}>Activar MFA</button>}
-     <button className="button button-ghost" onClick={logout} disabled={busy}>Salir</button></div>
+     <button className="button button-ghost ev-top-action" onClick={logout} disabled={busy} aria-label="Salir del panel"><UiIcon name="logout"/><span className="ev-top-label">Salir</span></button></div>
    </header>
    <main id="main" className="main-content">
     {process.env.NEXT_PUBLIC_EVALIA_STATIC_PREVIEW==='1'&&<Notice>Vista administrativa de prueba alojada en GitHub Pages y conectada a Supabase. Los enlaces privados de clientes necesitan un servidor Next.js.</Notice>}

@@ -12,6 +12,7 @@ import {findBookingCustomers} from '../lib/booking-review.js';
 import {destinationOptions} from '../lib/shipping.js';
 import {centsFromBs,formatBs} from '../lib/domain.js';
 import {DeliveryPreferenceFields,Empty,Field,SectionHead,displayDate,initials,rup,statusLabels,uuid} from './ui-common.jsx';
+import {UiIcon} from './brand.jsx';
 
 function ClientForm({onCreate,busy,compact=false,customers=[],initialName='',initialPhone='',autoFocus=false}){
  const [name,setName]=useState(initialName),[phone,setPhone]=useState(initialPhone);
@@ -165,7 +166,7 @@ function LinkRequests({customers}){
   catch(e){setHint(e.message);}finally{setWorking(false);}
  }
  return <section className="surface pad ev-link-requests" aria-label="Solicitudes de enlace">
-  <h2>📩 {items.length} solicitud(es) de enlace</h2>
+  <h2><span className="ev-head-icon" aria-hidden="true"><UiIcon name="inbox"/></span> {items.length} solicitud(es) de enlace</h2>
   <p className="small-note">Clientes que escribieron su número para recibir su enlace. Envíalo por WhatsApp y marca la solicitud como atendida.</p>
   {items.map(r=>{
    // El número se reconoce con o sin +591: si el servidor no pudo elegir (ficha repetida), se ofrecen las coincidencias.
@@ -209,7 +210,7 @@ function ClientPanel({data,onCreate,onUpdate,busy,canEdit=true,onOpenOrder=null,
     <p className="muted">Indica si compra para retiro o para envíos. Si recibe envíos, registra siempre su destino habitual.</p>
     <ClientForm onCreate={onCreate} busy={busy} customers={data.customers}/></section>
    <section className="surface pad"><h2>{data.customers.length} fichas registradas</h2>
-    {canEdit&&links&&<p className="ev-link-summary">🔗 {activeLinks} de {data.customers.length} clientes tienen enlace personal para ver precios y pedir. Usa «Enviar enlace» en cada ficha.</p>}
+    {canEdit&&links&&<p className="ev-link-summary"><span className="ev-head-icon" aria-hidden="true"><UiIcon name="link"/></span> {activeLinks} de {data.customers.length} clientes tienen enlace personal para ver precios y pedir. Usa «Enviar enlace» en cada ficha.</p>}
     <label className="search"><span aria-hidden>⌕</span><input type="search" aria-label="Buscar cliente"
      value={search} placeholder="Buscar nombre o WhatsApp…" disabled={busy} onChange={e=>{setSearch(e.target.value);list.setPage(1);setEditing(null);}}/></label>
     {insights&&<div className="ev-segment-filter" role="group" aria-label="Filtrar por frecuencia de compra">
@@ -219,7 +220,7 @@ function ClientPanel({data,onCreate,onUpdate,busy,canEdit=true,onOpenOrder=null,
     </div>}
     {insights&&counts.en_riesgo>0&&segment!=='en_riesgo'&&<p className="ev-risk-notice" role="status">⚠ <b>{counts.en_riesgo} cliente(s) en riesgo</b>: su último pedido fue hace 46 a 90 días, buen momento para escribirles.
      <button type="button" className="ev-section-link" onClick={()=>{setSegment('en_riesgo');setSearch('');list.setPage(1);setEditing(null);}}>Ver en riesgo <span aria-hidden="true">→</span></button></p>}
-    <RecordListControls list={list} dateLabel="Fecha de registro del cliente" busy={busy} onChange={()=>setEditing(null)}/>
+    <RecordListControls list={list} dateLabel="Fecha de registro del cliente" busy={busy} onChange={()=>setEditing(null)} total={view.total} noun={['cliente','clientes']}/>
     {view.total?<div className="client-list">{view.items.map(c=>{
       const reservations=data.reservations.filter(r=>r.customer_id===c.id).length;
       const orders=data.orders.filter(o=>o.customer_id===c.id&&!o.archived_at).length;

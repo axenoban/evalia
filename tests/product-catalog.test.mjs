@@ -65,14 +65,18 @@ test('quick price options reuse historical prices across sizes, normalize equal 
  assert.deepEqual(productPriceOptions([],'M'),[]);
  assert.deepEqual(QUICK_DOZENS,[1,2,3,4,5,6,7,8]);
 });
-test('mobile catalog puts quantity input on a full row, keeps quick selection and moves secondary filters below records',()=>{
+test('mobile catalog puts quantity input on a full row, keeps quick selection and keeps filters in a compact sheet',()=>{
  const page=workspaceSource();
  const css=readFileSync(new URL('../web/app/product-catalog.css',import.meta.url),'utf8');
  const catalog=componentSource('Catalog');
  const form=componentSource('ModelForm');
  const stock=componentSource('StockEditor');
- assert.ok(catalog.indexOf('page.items.map')<catalog.indexOf('<RecordListControls'));
- assert.ok(catalog.indexOf('<RecordListControls')<catalog.indexOf('<ListPager'));
+ // UX-1: talla, disponibilidad y fecha en la hoja «Filtros» junto a la búsqueda (un solo botón; los registros
+ // ya no quedan debajo de selectores) y la paginación sigue al final.
+ assert.ok(catalog.indexOf('<RecordListControls')<catalog.indexOf('page.items.map'));
+ assert.ok(catalog.indexOf('page.items.map')<catalog.indexOf('<ListPager'));
+ assert.match(catalog,/sections=\{filterSections\} total=\{page\.total\} noun=\{\['modelo','modelos'\]\}/);
+ assert.doesNotMatch(catalog,/<select value=\{size\}|<select value=\{availability\}/);
  assert.match(catalog,/<ExpandableColorLibrary/);
  assert.match(form,/options=\{sizes.map/);
  assert.match(form,/options=\{prices.map/);

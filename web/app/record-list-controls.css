@@ -1,9 +1,4 @@
 /* Shared numbered pagination and calendar filters, consistent with existing Evalia styles. */
-.ev-list-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:12px;align-items:end;padding:12px;margin:12px 0 16px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
-.ev-list-controls .field{min-width:0}
-.ev-list-controls .field input,.ev-list-controls .field select{width:100%;min-width:0;min-height:44px}
-.ev-list-controls .button{min-height:44px}
-.ev-list-filter-error{grid-column:1/-1;margin:0}
 .ev-list-pager{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin:16px 0 0}
 .ev-list-pager>.small-note{margin:0}
 .ev-page-numbers{display:flex;flex-wrap:wrap;align-items:center;gap:6px;list-style:none;padding:0;margin:0}
@@ -13,12 +8,81 @@
 .ev-page-numbers .ev-page-current a{background:var(--plum);border-color:var(--plum);color:white;cursor:default}
 .ev-page-numbers .ev-page-disabled a,.ev-list-pager[aria-disabled=true] a{opacity:.55;cursor:not-allowed}
 .ev-page-numbers a:hover:not([aria-disabled=true]){box-shadow:0 2px 5px #51344a20}
-@media(max-width:480px){.ev-list-controls{gap:9px;padding:10px}.ev-list-pager{align-items:flex-start;flex-direction:column}.ev-page-numbers{gap:4px}.ev-page-numbers a{min-width:34px;padding:5px 6px}}
-/* Filtros plegables en móvil; en pantallas mayores el botón se oculta y los controles siempre se ven. */
-.ev-list-filters .ev-list-filters-toggle{display:none}
-@media(max-width:620px){
- .ev-list-filters{margin:10px 0 14px}
- .ev-list-filters .ev-list-filters-toggle{display:inline-flex;min-height:44px;width:100%;justify-content:space-between}
- .ev-list-filters:not(.is-open) .ev-list-controls{display:none}
- .ev-list-filters.is-open .ev-list-controls{margin-top:8px}
+@media(max-width:480px){.ev-list-pager{align-items:flex-start;flex-direction:column}.ev-page-numbers{gap:4px}.ev-page-numbers a{min-width:34px;padding:5px 6px}}
+/* UX-1 (17-12-2026): hoja de filtros compartida. Botón «Filtros» con contador; en teléfono la hoja sube desde
+   abajo y en pantallas anchas es un panel lateral. Opciones como filas tocables de 48 px y pie fijo con
+   «Limpiar todo» (secundario) y «Ver N …» (principal). Solo presentación: los filtros son los mismos. */
+.ev-list-filters{display:flex;flex-direction:column;gap:8px;min-width:0}
+.ev-filter-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ev-filter-trigger{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:1px solid #D4C5CA;border-radius:999px;background:#fff;color:var(--plum);font-size:13px;font-weight:800;white-space:nowrap;transition:background-color .15s,border-color .15s}
+.ev-filter-trigger:hover:not(:disabled){background:var(--blush);border-color:#C3AFB9}
+.ev-filter-trigger .ev-ui-icon{width:18px;height:18px}
+.ev-filter-badge{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--plum);color:#fff;font-size:11px;font-weight:800;line-height:1}
+.ev-filter-clear-inline{min-height:44px;padding:0 8px;border:0;border-radius:8px;background:none;color:var(--ink-soft);font-size:12px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.ev-filter-clear-inline:hover:not(:disabled){color:var(--ink)}
+.ev-list-filter-error{margin:0}
+html:has(.ev-filter-sheet[open]){overflow:hidden}
+.ev-filter-sheet{padding:0;border:0;margin:0;max-width:none;max-height:none;background:transparent;color:var(--ink);overflow:visible}
+.ev-filter-sheet::backdrop{background:#22202461}
+.ev-filter-sheet[open]{position:fixed;inset:auto 0 0 0;width:100%;height:auto;display:flex;animation:ev-sheet-up .22s ease-out}
+.ev-filter-sheet-inner{display:flex;flex-direction:column;width:100%;max-height:min(88dvh,760px);background:#fff;border-radius:20px 20px 0 0;box-shadow:0 -12px 40px #2220242e;overflow:hidden}
+.ev-filter-sheet-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:12px 12px 12px 16px;border-bottom:1px solid var(--border)}
+.ev-filter-sheet-head h2{margin:0;font-size:18px;letter-spacing:-.02em}
+.ev-filter-head-icon{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--blush);color:var(--plum)}
+.ev-filter-head-icon .ev-ui-icon{width:18px;height:18px}
+.ev-icon-button{display:inline-grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid var(--border);border-radius:50%;background:#fff;color:var(--ink);transition:background-color .15s}
+.ev-icon-button:hover:not(:disabled){background:var(--blush)}
+.ev-icon-button .ev-ui-icon{width:18px;height:18px}
+.ev-filter-sheet-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 16px 6px}
+.ev-filter-section{padding:14px 0;border-bottom:1px solid var(--border)}
+.ev-filter-section:last-child{border-bottom:0}
+.ev-filter-section-title{display:flex;align-items:center;gap:8px;min-width:0;margin-bottom:10px;font-size:14px}
+.ev-filter-section-title strong{font-weight:800;color:var(--ink)}
+.ev-filter-section-icon{display:inline-grid;place-items:center;color:var(--berry)}
+.ev-filter-section-icon .ev-ui-icon{width:18px;height:18px}
+.ev-filter-section-summary{margin-left:auto;padding-left:8px;color:var(--muted);font-size:12px;font-weight:650;text-align:right}
+.ev-filter-collapsible>summary{display:flex;align-items:center;gap:6px;min-height:44px;list-style:none;cursor:pointer;border-radius:10px}
+.ev-filter-collapsible>summary::-webkit-details-marker{display:none}
+.ev-filter-collapsible>summary:focus-visible{outline:3px solid #ac688b;outline-offset:2px}
+.ev-filter-collapsible>summary .ev-filter-section-title{flex:1;margin:0}
+.ev-filter-caret{display:inline-grid;place-items:center;color:var(--muted)}
+.ev-filter-caret .ev-ui-icon{width:18px;height:18px;transform:rotate(90deg);transition:transform .18s}
+.ev-filter-collapsible[open]>summary{margin-bottom:10px}
+.ev-filter-collapsible[open]>summary .ev-filter-caret .ev-ui-icon{transform:rotate(-90deg)}
+.ev-filter-options{display:grid;gap:8px}
+.ev-filter-option{position:relative;display:flex;align-items:center;gap:12px;min-height:48px;padding:10px 14px;border:1px solid var(--border);border-radius:12px;background:#fff;cursor:pointer;transition:border-color .15s,background-color .15s}
+.ev-filter-option:hover{border-color:#D4C5CA}
+.ev-filter-option input,.ev-segment input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+.ev-filter-option:has(input:focus-visible){outline:3px solid #ac688b;outline-offset:2px}
+.ev-filter-option:has(input:disabled){opacity:.55;cursor:not-allowed}
+.ev-filter-check{display:inline-grid;place-items:center;width:22px;height:22px;flex:none;border:1.5px solid #C9B9C1;border-radius:7px;background:#fff;color:transparent;transition:background-color .15s,border-color .15s}
+.ev-filter-check .ev-ui-icon{width:15px;height:15px;stroke-width:2.6}
+.ev-filter-option.is-checked{border-color:var(--plum);background:var(--blush)}
+.ev-filter-option.is-checked .ev-filter-check{background:var(--plum);border-color:var(--plum);color:#fff}
+.ev-filter-option-label{flex:1;min-width:0;font-size:14px;font-weight:650;line-height:1.3;color:var(--ink)}
+.ev-filter-option-count{min-width:30px;padding:3px 9px;border-radius:999px;background:#F3ECEF;color:var(--ink-soft);font-size:12px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums}
+.ev-filter-option.is-checked .ev-filter-option-count{background:#fff;color:var(--plum)}
+.ev-segmented{display:flex;gap:4px;padding:4px;border-radius:12px;background:#F3ECEF}
+.ev-segment{position:relative;flex:1 1 0;display:grid;place-items:center;min-width:0;min-height:40px;padding:0 6px;border-radius:9px;color:var(--ink-soft);font-size:13px;font-weight:750;cursor:pointer;text-align:center;white-space:nowrap;transition:background-color .15s,color .15s}
+.ev-segment:hover:not(.is-checked){color:var(--ink);background:#ffffff99}
+.ev-segment.is-checked{background:var(--plum);color:#fff;box-shadow:0 2px 8px #4D344333}
+.ev-segment:has(input:focus-visible){outline:3px solid #ac688b;outline-offset:1px}
+.ev-segment:has(input:disabled){opacity:.55;cursor:not-allowed}
+.ev-filter-dates{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.ev-filter-dates .field{min-width:0}
+.ev-filter-dates input{width:100%;min-width:0;min-height:44px}
+.ev-filter-section .ev-list-filter-error{margin-top:10px}
+.ev-filter-sheet-foot{display:flex;align-items:center;gap:12px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--border);background:#fff}
+.ev-filter-reset{min-height:48px;padding:0 8px;border:0;border-radius:10px;background:none;color:var(--ink-soft);font-size:14px;font-weight:700}
+.ev-filter-reset:hover:not(:disabled){color:var(--ink);background:#F3ECEF}
+.ev-filter-apply{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:0 20px;border:0;border-radius:999px;background:var(--plum);color:#fff;font-size:14px;font-weight:800;box-shadow:0 6px 18px #4D344333;transition:background-color .15s}
+.ev-filter-apply:hover:not(:disabled){background:var(--plum-dark)}
+.ev-filter-apply .ev-ui-icon{width:18px;height:18px}
+.ev-filter-reset:focus-visible,.ev-filter-apply:focus-visible,.ev-icon-button:focus-visible,.ev-filter-trigger:focus-visible,.ev-filter-clear-inline:focus-visible{outline:3px solid #ac688b;outline-offset:2px}
+@keyframes ev-sheet-up{from{transform:translateY(24px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes ev-sheet-left{from{transform:translateX(24px);opacity:.4}to{transform:none;opacity:1}}
+@media(min-width:700px){
+ .ev-filter-sheet[open]{inset:0 0 0 auto;width:min(440px,100vw);height:100dvh;animation-name:ev-sheet-left}
+ .ev-filter-sheet-inner{max-height:none;height:100%;border-radius:20px 0 0 20px;box-shadow:-12px 0 40px #2220242e}
 }
+@media(prefers-reduced-motion:reduce){.ev-filter-sheet[open]{animation:none}.ev-filter-caret .ev-ui-icon,.ev-filter-option,.ev-segment,.ev-filter-check{transition:none}}
