@@ -1,8 +1,8 @@
 # UX-1 · Análisis UX completo y propuesta visual (17-12-2026)
 
-Estado: **propuesta en vista previa (Preview + QA), pendiente de aprobación del propietario**. No está en producción.
+Estado: **en producción desde el 17-12-2026**, tras la aprobación del propietario («Apruebo, publícalo en producción»). Ver la sección 7.
 
-Rama: `claude/epic-cerf-0tu9dr`. La vista previa de esta rama usa la base de pruebas `evalia-qa` con datos ficticios. No usa la base de producción.
+Rama de trabajo: `claude/epic-cerf-0tu9dr`. La revisión previa se hizo en la vista previa de esa rama, con la base de pruebas `evalia-qa` y datos ficticios.
 
 ## 1. Método
 
@@ -167,3 +167,17 @@ Sin desbordamiento horizontal en ninguna pantalla ni ancho después del cambio.
 Solo tras la aprobación se publica (fast-forward a `dev/evalia-core` y `main`).
 
 Un build READY no equivale a la validación humana.
+
+## 7. Resultado en producción (17-12-2026)
+
+- Aprobado por el propietario tras revisar la vista previa.
+- PR #48 con CI en verde → `873e47c` en `main` y `dev/evalia-core` (fast-forward). GitHub marca el PR como fusionado.
+- Vercel `dpl_otvZSnirihcR4KzsZAsSHCM5uVqp` (producción) en READY.
+- El código servido:
+  - incluye la hoja de filtros (`ev-filter-sheet`) y los botones «Actualizar datos» / «Salir del panel»;
+  - muestra el nuevo texto de acceso («información real de tu negocio»);
+  - apunta a la base de producción, sin rastros de la base de pruebas.
+- `/` (mediana de 3, perfil de `71_RENDIMIENTO.md`): FCP y LCP 1,02 s, CLS 0, carga total 3,17 s, 410 KB, 15 peticiones, 0 externas.
+- Sin errores de ejecución en Vercel en la última hora.
+- Sin migraciones ni cambios de datos.
+- Las 5 propuestas de la sección 4 siguen pendientes de decisión.
