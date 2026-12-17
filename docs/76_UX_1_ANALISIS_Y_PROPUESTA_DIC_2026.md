@@ -1,6 +1,6 @@
 # UX-1 · Análisis UX completo y propuesta visual (17-12-2026)
 
-Estado: **en producción desde el 17-12-2026**, tras la aprobación del propietario («Apruebo, publícalo en producción»). Ver la sección 7. Las propuestas 3 y 5 están en vista previa, pendientes de aprobación (sección 8).
+Estado: **en producción desde el 17-12-2026**, tras la aprobación del propietario («Apruebo, publícalo en producción»). Ver la sección 7. Las propuestas 3 y 5 también están en producción (sección 8).
 
 Rama de trabajo: `claude/epic-cerf-0tu9dr`. La revisión previa se hizo en la vista previa de esa rama, con la base de pruebas `evalia-qa` y datos ficticios.
 
@@ -130,9 +130,9 @@ Todo el estilo nuevo está en `web/app/ux-refresh.css`, cargado al final, para r
 
 1. Pagos: plegar «QR oficial» o moverlo debajo de la revisión. Toca la pantalla del QR, que forma parte de la seguridad excluida. **Pendiente.**
 2. Resumen: un acceso o contador a «Para atender hoy» arriba, conservando «Stock ahora» primero. **Pendiente.**
-3. Pedidos: tarjetas con acento lateral en vez de fondo completo de color. **En vista previa** (sección 8).
+3. Pedidos: tarjetas con acento lateral en vez de fondo completo de color. **En producción** (sección 8).
 4. Encabezados: quitar la ruta «EVALIA / …» o la etiqueta superior para ganar alto. **Pendiente.**
-5. Enlaces de sección y botones de Estadísticas a 44 px. **En vista previa** (sección 8).
+5. Enlaces de sección y botones de Estadísticas a 44 px. **En producción** (sección 8).
 
 ## 5. Mediciones (servidor simulado, mismos datos)
 
@@ -182,9 +182,9 @@ Un build READY no equivale a la validación humana.
 - Sin migraciones ni cambios de datos.
 - Las 5 propuestas de la sección 4 siguen pendientes de decisión.
 
-## 8. Propuestas 3 y 5 en vista previa (17-12-2026)
+## 8. Propuestas 3 y 5 (17-12-2026)
 
-El propietario vio el antes/después simulado y pidió pasarlas al entorno de pruebas. No están en producción.
+El propietario vio el antes/después simulado, pidió pasarlas al entorno de pruebas y luego las aprobó para producción.
 
 ### Propuesta 3: franja lateral en Pedidos
 
@@ -219,3 +219,12 @@ El propietario vio el antes/después simulado y pidió pasarlas al entorno de pr
   - sin desbordamiento horizontal;
   - sin errores.
 - `npm run check` 316 de 316, `next build` correcto y Excel correcto.
+
+### Resultado en producción (17-12-2026)
+
+- Aprobadas por el propietario («Todo aprobado»).
+- PR #49 con CI en verde → `306c266` en `main` y `dev/evalia-core` (fast-forward). GitHub marca el PR como fusionado.
+- Vercel `dpl_TK9vpSasELXQWJJnVV4wTQ8X5CN7` (producción) en READY.
+- El código servido trae la franja lateral y los controles de 44 px, sin los fondos de color, y apunta a la base de producción.
+- `/` (mediana de 3): FCP y LCP 1,03 s, CLS 0, carga total 3,17 s, 410 KB.
+- Sin errores de ejecución en Vercel.
