@@ -22,23 +22,29 @@ test('detalle abierto mantiene todos los módulos operativos anteriores',()=>{
   '<LegacyCommitments','<LineComposition','<OrderQuickActions','<OrderDeliveryEditor',
   '<PaymentHistory','<PaymentForm','<OrderLinkPanel',
   'onReport','onComplete(o.id)','onQuick','onIssueLink','onRevokeLink',
-  'onUpdateFulfillment','onPrint(o,customer)','pageBusy||Number(finance.pending)!==0'
+  'onUpdateFulfillment','onPrint(o,customer)'
  ])assert.ok(orders.includes(fragment),'falta función '+fragment);
  assert.match(orders,/const pageBusy=busy\|\|list.loading\|\|Boolean\(list.error\)/);
- assert.match(orders,/disabled=\{pageBusy\|\|Number\(finance.pending\)!==0\|\|Number\(finance.excess\)!==0\|\|Number\(delivery.remaining\)!==0\}/);
+ // UX-2: «Marcar COMPLETADO» solo aparece cuando ya se puede cerrar (pago total aprobado, sin exceso y todo entregado).
+ assert.match(orders,/Number\(finance.pending\)===0&&Number\(finance.excess\)===0&&Number\(delivery.remaining\)===0&&<button className="button button-primary" type="button"\s+disabled=\{pageBusy\} onClick=\{\(\)=>onComplete\(o.id\)\}>✓ Marcar COMPLETADO<\/button>/);
 });
 test('operaciones secundarias están plegadas sin deshabilitar el flujo express',()=>{
  assert.match(orders,/<details className="ev-order-management"/);
- assert.match(orders,/<details className="order-advanced"/);
+ // UX-2: el pago parcial queda en un solo nivel (historial y aviso de abono juntos).
+ assert.doesNotMatch(orders,/className="order-advanced"/);
+ assert.match(orders,/'Pago parcial \(abono\)':'Pagos registrados'/);
  assert.match(orders,/<details className="ev-order-link-details"/);
  assert.match(orders,/<details className="ev-order-print-details"/);
- assert.match(orders,/o.status==='active'&&<OrderQuickActions/);
- assert.match(orders,/o.status==='active'&&<button className="button button-primary" type="button"/);
+ assert.match(orders,/canManage&&o.status==='active'&&<div className="ev-order-next"[^>]*>\s*<OrderQuickActions compact/);
 });
-test('modalidad de entrega e impresión conservan condiciones y etiqueta anterior',()=>{
- assert.match(orders,/o.fulfillment_method!=='legacy'&&<button type="button" className="button button-primary"/);
- assert.match(orders,/o.fulfillment_method==='shipping'\?'Vista previa de etiqueta de envío':'Vista previa del comprobante'/);
- assert.match(orders,/o.status==='active'&&<details className="order-delivery-details"/);
+test('modalidad de entrega e impresión conservan condiciones; un solo botón «Imprimir» para todos los pedidos',()=>{
+ // UX-2 (D5): el documento (comprobante o etiqueta) se elige en la ventana de impresión.
+ assert.match(orders,/o.status!=='voided'&&o.fulfillment_method!=='legacy'&&<button type="button" className="button button-outline" disabled=\{pageBusy\} onClick=\{\(\)=>onPrint\(o,customer\)\}>🖨 Imprimir<\/button>/);
+ assert.equal((orders.match(/onPrint\(o,customer\)/g)||[]).length,1);
+ assert.doesNotMatch(orders,/Vista previa de etiqueta de envío|Vista previa del comprobante|Imprimir etiqueta/);
+ assert.match(orders,/canManage&&o.status==='active'&&<details className="ev-order-print-details" aria-label="Destino y modalidad del pedido">/);
+ assert.match(orders,/'Clasificar entrega para imprimir':'Destino y modalidad'/);
+ assert.match(orders,/<OrderDeliveryEditor order=\{o\}/);
 });
 test('estilos se aíslan del resto del panel y son responsive',()=>{
  assert.match(layout,/import '\.\/orders\.css';/);

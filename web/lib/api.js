@@ -189,13 +189,22 @@ export async function confirmReservation(reservationId,requestId){
 }
 
 export const PAYMENT_METHODS=['cash','qr','transfer'];
-const requireMethod=method=>{if(!PAYMENT_METHODS.includes(method))throw new Error('Elige el medio de pago: efectivo, QR o transferencia.');};
-/** Declarar dinero informado sin aprobarlo ni modificar el saldo. El medio de pago es obligatorio. */
-export async function reportPayment({orderId,amount,requestId,method,note=null}){
+// UX-2 (D1, 17-12-2026): el medio de pago es opcional. Sin medio se usan las funciones originales y el cobro
+// queda «Sin dato»; con medio se usan los envoltorios que lo guardan. Un medio desconocido se rechaza.
+const optionalMethod=method=>{
+ if(method===null||method===undefined||method==='')return null;
+ if(!PAYMENT_METHODS.includes(method))throw new Error('Medio de pago desconocido: elige efectivo, QR o transferencia, o ninguno.');
+ return method;
+};
+/** Declarar dinero informado sin aprobarlo ni modificar el saldo. El medio de pago es opcional. */
+export async function reportPayment({orderId,amount,requestId,method=null,note=null}){
  if(!orderId)throw new Error('Solo se registran avisos de pago de pedidos confirmados.');
- requireMethod(method);
+ const used=optionalMethod(method);
+ if(!used)return unwrap(await client().rpc('report_evalia_payment',{
+  p_reservation_id:null,p_order_id:orderId,p_amount:amount,p_request_id:requestId,p_note:note||null
+ }),'Registrar declaración de pago');
  return unwrap(await client().rpc('report_evalia_payment_with_method',{
-  p_order_id:orderId,p_amount:amount,p_request_id:requestId,p_method:method,p_note:note||null
+  p_order_id:orderId,p_amount:amount,p_request_id:requestId,p_method:used,p_note:note||null
  }),'Registrar declaración de pago');
 }
 export async function reviewPayment({reportId,action,requestId,note=null}){
@@ -204,9 +213,13 @@ export async function reviewPayment({reportId,action,requestId,note=null}){
  }),'Verificar pago');
 }
 /** Pago y/o entrega total confirmados por administrador, operación única e idempotente.
- * Cobrar exige medio de pago; la entrega sola no lo lleva. */
+ * El medio de pago es opcional al cobrar; la entrega sola no lo lleva. */
 export async function quickCheckout({orderId,action,requestId,method=null,note=null,moneyReceived=false,goodsDelivered=false}){
- if(action==='deliver')method=null;else requireMethod(method);
+ if(action==='deliver')method=null;else method=optionalMethod(method);
+ if(action!=='deliver'&&!method)return unwrap(await client().rpc('quick_evalia_checkout',{
+  p_order_id:orderId,p_action:action,p_request_id:requestId,p_note:note||null,
+  p_money_received:moneyReceived,p_goods_delivered:goodsDelivered
+ }),'Registrar cobro/entrega express');
  return unwrap(await client().rpc('quick_evalia_checkout_with_method',{
   p_order_id:orderId,p_action:action,p_request_id:requestId,p_method:method,p_note:note||null,
   p_money_received:moneyReceived,p_goods_delivered:goodsDelivered

@@ -122,12 +122,13 @@ function QuickOptions({label,options,value,onSelect,busy,custom,onCustom,customL
  </fieldset>;
 }
 const paymentStatusLabels={pending:'Pendiente',observed:'En observación',rejected:'Rechazado',approved:'Aprobado'};
-// Medio de pago obligatorio al cobrar: efectivo, QR o transferencia.
-function PaymentMethodChoices({value,onChange,busy=false,label='Medio de pago'}){
+// Medio de pago al cobrar: efectivo, QR o transferencia (opcional desde el 17-12-2026).
+// UX-2 (D1): con «clearable», volver a tocar el medio elegido lo quita (el medio es opcional).
+function PaymentMethodChoices({value,onChange,busy=false,label='Medio de pago',clearable=false}){
  return <fieldset className="ev-quick-options ev-payment-method">
   <legend className="field-label">{label}</legend>
   <div className="ev-fixed-grid" role="group" aria-label={label}>
-   {PAYMENT_METHOD_OPTIONS.map(([key,text])=><button type="button" key={key} className={'pill ev-quick-choice '+(value===key?'active':'')} aria-pressed={value===key} disabled={busy} onClick={()=>onChange(key)}>{text}</button>)}
+   {PAYMENT_METHOD_OPTIONS.map(([key,text])=><button type="button" key={key} className={'pill ev-quick-choice '+(value===key?'active':'')} aria-pressed={value===key} disabled={busy} onClick={()=>onChange(clearable&&value===key?'':key)}>{text}</button>)}
   </div>
  </fieldset>;
 }

@@ -1,6 +1,6 @@
 # UX-2 · Análisis UX del pedido abierto (17-12-2026)
 
-Estado: **análisis y maqueta; no hay código cambiado.** Se implementa en la vista previa solo cuando el propietario resuelva las decisiones D1, D2, D3 y D5 (sección 8). **D4 está resuelta:** los pedidos anteriores del cliente no se muestran dentro del pedido.
+Estado: **implementado en la rama `claude/epic-cerf-0tu9dr` y en la vista previa con QA; producción sin cambios.** El propietario aprobó D1, D2, D3 y D5 el 17-12-2026 (sección 8). **D4 está resuelta:** los pedidos anteriores del cliente no se muestran dentro del pedido. Publicar en producción requiere una aprobación aparte. La implementación y su verificación están en la sección 11.
 
 Rama de trabajo: `claude/epic-cerf-0tu9dr`. Base: `8a0c931`, igual en `dev/evalia-core` y `main`.
 
@@ -127,7 +127,9 @@ Orden de arriba hacia abajo, según la prioridad del propietario:
    - «Repetir como nuevo pedido»;
    - al final y separada, «Anular / archivar».
 
-Desaparecen el botón «WhatsApp y enlace» de la caja verde, la segunda vista previa de impresión, el contenedor «Cobro y cierre» y el botón «Marcar COMPLETADO» duplicado. Cerrar sigue siendo posible desde «Entregar todo y completar» o «Pagado y entregado».
+Desaparecen el botón «WhatsApp y enlace» de la caja verde, la segunda vista previa de impresión y el contenedor «Cobro y cierre». Cerrar sigue siendo posible desde «Entregar todo y completar» o «Pagado y entregado».
+
+**Ajuste en la implementación:** «✓ Marcar COMPLETADO» se mantiene dentro de la caja de cobro, pero **solo aparece cuando el pedido ya se puede cerrar**: saldo 0, sin excedente y sin prendas por entregar. Esto cubre el caso de un pedido pagado con abonos y ya entregado, que no tiene otra forma de cerrarse. En los demás estados no se muestra, así que no duplica la acción principal.
 
 ## 7. Impresión: comprobante y etiqueta para todos
 
@@ -166,6 +168,8 @@ Esto actualiza la regla D8 «impresión contextual (nunca mezclar formatos)»: e
 | D4 | ¿«Ver qué pedidos hizo» se refiere a los **otros pedidos del cliente**? | **Resuelta (17-12-2026):** no van dentro del pedido. El historial se consulta en Clientes → ficha → «🕘 Ver historial», que ya existe. | Sin cambios. |
 | D5 | Impresión: ¿la etiqueta de retiro con nombre grande, «Retiro local» y teléfono? ¿El aviso de «no pegar el comprobante en el paquete» en envíos? | Sí a ambos. | Solo `order-print.js` y su ventana. Sin cambios de base de datos. |
 
+**Resolución (17-12-2026):** el propietario aprobó D1, D2, D3 y D5 tal como se recomiendan, para la vista previa con QA.
+
 ## 9. Qué no cambia
 
 - Declarar un depósito no es aprobarlo. Solo el administrador aprueba fondos.
@@ -174,7 +178,7 @@ Esto actualiza la regla D8 «impresión contextual (nunca mezclar formatos)»: e
 - Las restricciones de edición (docs/54) se mantienen salvo decisión contraria en D3.
 - No se toca seguridad, Pagos QR, la vista del cliente ni el registro directo de clientes (fuera de alcance por decisión del propietario).
 
-## 10. Plan de implementación (tras la aprobación)
+## 10. Plan de implementación (aprobado y ejecutado el 17-12-2026)
 
 1. `web/app/orders-panel.jsx`:
    - nueva jerarquía de la caja de cobro;
@@ -202,3 +206,64 @@ Esto actualiza la regla D8 «impresión contextual (nunca mezclar formatos)»: e
    - capturas a 360, 768 y 1280 px de los cinco estados;
    - borrador de PR hacia `dev/evalia-core`, CI y vista previa con QA;
    - aprobación del propietario antes de producción.
+
+## 11. Implementación y verificación (17-12-2026)
+
+### Qué se cambió
+
+| Archivo | Cambio |
+|---|---|
+| `web/lib/api.js` | Medio de pago opcional (D1). Sin medio se usan las funciones originales `quick_evalia_checkout` y `report_evalia_payment`; con medio, las versiones `_with_method`. Un medio desconocido se rechaza. |
+| `web/app/orders-panel.jsx` | Caja de cobro con «✓ Marcar pagado · {saldo}» principal y «Pagado y entregado» secundaria (D2); botón «Revisar el pago» cuando hay un aviso sin revisar; barra «Editar · Imprimir · Avisar»; motivo de no edición a la vista y «Desactivar enlace para editar» (D3); pago parcial en un nivel; nuevo orden de secciones; «Más opciones» con «Anular / archivar» al final. |
+| `web/app/ui-common.jsx` | El selector de medio admite quitar la selección (tocar de nuevo el medio elegido). |
+| `web/app/page.jsx` | «Revisar el pago» abre la pantalla Pagos. |
+| `web/app/orders.css` | Estilos de la barra de herramientas y del motivo de no edición; botones de 44 px como mínimo. |
+| `web/lib/order-print.js` | Selector «Documento» (Comprobante por defecto, Etiqueta), etiqueta de retiro, comprobante sin destino y aviso de no pegarlo en el paquete (D5). |
+| `web/lib/payment-method.js`, `web/app/day-summary.jsx` | Textos: el medio es opcional y los cobros sin medio salen como «Sin dato». |
+
+**Sin migración ni cambios de base de datos.** Las cuatro funciones de cobro usadas siguen habilitadas para `authenticated` en producción y en QA (comprobado el 17-12-2026).
+
+### Pruebas
+
+- `npm run check`: **322 de 322**, con 5 pruebas nuevas en `tests/ux-2-pedido-abierto.test.mjs`:
+  - jerarquía de la caja de cobro;
+  - «Revisar el pago» conectado a Pagos;
+  - motivo de no edición y desactivación del enlace con confirmación;
+  - botones de 44 px y ausencia de duplicados;
+  - comprobante como documento por defecto.
+- Pruebas actualizadas porque fijaban reglas que el propietario cambió:
+  - `operacion-diaria` (medio obligatorio → opcional);
+  - `paquete-b-distribucion` (orden de secciones);
+  - `orders-accordion-ui`, `r1-roles`, `delivery-print`, `confirmation-dialog`.
+- **No se debilitaron** las pruebas de privacidad de la etiqueta, confirmación crítica ni escritura única. Las de impresión ahora cubren documento × modalidad: ninguna etiqueta tiene datos comerciales y ningún comprobante tiene el destino.
+- `next build` y la prueba de Excel: correctos.
+
+### Recorridos probados en el navegador (datos ficticios locales)
+
+Con el código real y un servidor simulado que registra cada llamada, a **360 y 768 px**, 22 comprobaciones correctas y sin errores de página:
+
+| Recorrido | Resultado |
+|---|---|
+| «✓ Marcar pagado» sin medio | La confirmación dice «Medio de pago: Sin dato»; llama a `quick_evalia_checkout` con `pay`. |
+| Elegir QR y «Pagado y entregado» | El resumen muestra el medio; tocarlo de nuevo lo quita; llama a `quick_evalia_checkout_with_method` con `qr` y `pay_deliver`. |
+| Pago parcial sin medio | Llama a `report_evalia_payment` con el pedido y sin reserva. |
+| Pedido con enlace activo | Muestra «No se puede editar: tiene un enlace privado activo.» y «Desactivar enlace para editar»; tras confirmar, llama a `revoke_evalia_order_link`. |
+| «🖨 Imprimir» (envío y retiro) | Abre con «Comprobante» y 10 × 15 cm; al elegir «Etiqueta» cambia a 10 × 10 cm; el aviso de no pegar el comprobante solo sale en envíos. |
+| «Revisar el pago» | Abre Pagos. |
+
+### Mediciones del código implementado (posición desde el borde superior de la tarjeta)
+
+| Estado | Ancho | Alto de la tarjeta | Marcar pagado | Editar pedido | Modelos |
+|---|---|---|---|---|---|
+| Sin pago | 360 | 988 px | 223 px | 404 px | 460 px |
+| Aviso sin revisar | 360 | 977 px | — («Revisar el pago») | 331 px | 430 px |
+| Abono parcial | 360 | 932 px | 213 px | 394 px | — |
+| Pagado, por entregar | 360 | 1003 px | — (Entregar a 212 px) | 337 px | — |
+| Completado | 360 | 498 px | — | — | — |
+| Sin pago | 1280 | 819 px | 195 px | 322 px | — |
+
+### Hallazgo previo, sin corregir (área de roles)
+
+Desde el 15-12-2026, si una **vendedora** registra un pago parcial **eligiendo un medio**, la base lo rechaza: `report_evalia_payment_with_method` exige administrador (propietaria u operadora), aunque el formulario se muestra a las vendedoras. Antes del 17-12 el medio era obligatorio, así que una vendedora no podía informar ningún pago.
+
+Con D1, la vendedora **sin elegir medio** usa `report_evalia_payment`, permitido al personal, y funciona. Si elige un medio, sigue recibiendo el rechazo. Resolverlo toca permisos (permitir el medio a las vendedoras en la base, u ocultarles el selector), así que **queda para decisión del propietario** junto con el resto del área de seguridad.

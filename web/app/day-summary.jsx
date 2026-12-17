@@ -44,7 +44,7 @@ export function DaySummary({version}){
     <dl className="ev-day-summary-grid">{rows.map(r=><div key={r.key} className={'ev-day-card ev-day-'+r.key}>
      <dt>{r.title}</dt><dd><strong>{r.value}</strong><small>{r.detail}</small>
       {r.list?.length>0&&<ul>{r.list.map(x=><li key={x}>{x}</li>)}</ul>}</dd></div>)}</dl>
-    <p className="small-note">Los cobros anteriores al 15-12-2026 aparecen como «Sin dato»; los comprobantes enviados por el cliente cuentan como QR. La venta física se estima con el precio de lista.</p></>}
+    <p className="small-note">Los cobros registrados sin medio de pago aparecen como «Sin dato»; los comprobantes enviados por el cliente cuentan como QR. La venta física se estima con el precio de lista.</p></>}
    {hint&&<p className="small-note" role="status">{hint}</p>}
   </div>}
  </details>;

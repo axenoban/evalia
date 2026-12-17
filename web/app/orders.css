@@ -314,3 +314,18 @@
 .ev-prep-done:hover:not(:disabled){background:#dbecfc}
 @media(max-width:480px){.ev-prep-actions{width:100%}.ev-prep-actions .button{flex:1 1 auto}.ev-prep-done{width:100%}}
 @media(max-width:620px){.ev-order-filters{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}.ev-order-filters .pill{flex:none}.ev-bulk-archive{flex-direction:column;align-items:stretch}}
+
+/* UX-2 (17-12-2026): herramientas del pedido bajo el cobro, motivo de no edición a la vista y aviso del enlace. */
+.ev-order-tools{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.ev-order-tools>.button{flex:1 1 150px;min-height:44px;margin:0;font-size:13px;padding:8px 14px}
+.ev-order-tools>.button:disabled{opacity:.55}
+.ev-edit-blocked{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:-4px 0 12px}
+.ev-edit-blocked .ev-edit-restriction{font-size:12px;line-height:1.45;margin:0;flex:1 1 220px}
+.ev-edit-blocked>.button{min-height:44px;font-size:12px;flex:0 1 auto}
+.ev-link-summary-title{display:flex;flex-direction:column;gap:3px;font-weight:inherit;min-width:0}
+.ev-link-summary-title small{font-size:11px;font-weight:500;line-height:1.35;color:#8a6a7c}
+.ev-order-management>summary small{font-size:11px;font-weight:600;color:#8a6a7c}
+.ev-order-next>.button{flex:1 1 100%;min-height:48px}
+.ev-next-step-note .ev-payment-method{margin:10px 0 4px}
+.ev-next-step-note summary{min-height:44px}
+@media(max-width:620px){.ev-edit-blocked>.button{flex:1 1 100%}}

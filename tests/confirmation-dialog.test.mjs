@@ -30,7 +30,9 @@ test('all existing native operational prompts use severity-aware confirmation; s
  const dialog=readFileSync(new URL('../web/app/confirmation-dialog.jsx',import.meta.url),'utf8');
  const css=readFileSync(new URL('../web/app/confirmation-dialog.css',import.meta.url),'utf8');
  assert.doesNotMatch(page,/\bwindow\.(?:confirm|alert|prompt)\(/);
- assert.equal((page.match(/await ask\(/g)||[]).length,16);
+ assert.equal((page.match(/await ask\(/g)||[]).length,17);
+ // UX-2 (17-12-2026): desactivar el enlace privado para poder editar se confirma como advertencia.
+ assert.match(page,/severity:'warning',title:'Desactivar enlace privado'/);
  // 15-12-2026: cargar llegada y conteo de feria se confirman con sus totales antes de guardar.
  assert.match(page,/severity:'warning',title:'Guardar llegada'/);
  assert.match(page,/severity:'warning',title:'Guardar conteo'/);

@@ -19,7 +19,9 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const sql=read('supabase/migrations/20261215120000_operacion_diaria.sql');
 const api=read('web/lib/api.js');
 
-test('medio de pago: obligatorio al cobrar; anteriores «sin dato» y comprobantes del cliente como QR',()=>{
+// UX-2 (D1, 17-12-2026): el propietario volvió opcional el medio de pago. La base no cambia: sus envoltorios
+// siguen exigiendo un medio válido y, sin medio, el panel usa las funciones originales (el cobro queda «Sin dato»).
+test('medio de pago: opcional al cobrar; sin medio queda «sin dato» y comprobantes del cliente como QR',()=>{
  assert.deepEqual(PAYMENT_METHOD_OPTIONS.map(([k])=>k),['cash','qr','transfer']);
  assert.equal(paymentMethodOf({method:'cash',origin:'admin'}),'cash');
  assert.equal(paymentMethodOf({method:null,origin:'admin'}),'unknown');
@@ -34,16 +36,25 @@ test('medio de pago: obligatorio al cobrar; anteriores «sin dato» y comprobant
  assert.match(sql,/raise exception 'Reintento de pago con datos distintos' using errcode='23505'/);
  assert.doesNotMatch(sql,/create or replace function public\.(report_evalia_payment|quick_evalia_checkout)\(/);
  assert.doesNotMatch(sql,/client_evalia_customer_payment/,'el pago del cliente no se toca');
- // El panel usa los envoltorios con medio; entregar sin cobrar no lo envía.
+ // Con medio, el panel usa los envoltorios que lo guardan; sin medio, las funciones originales; entregar no lo envía.
  assert.match(api,/rpc\('quick_evalia_checkout_with_method'/);
- assert.match(api,/if\(action==='deliver'\)method=null;else requireMethod\(method\);/);
+ assert.match(api,/if\(action==='deliver'\)method=null;else method=optionalMethod\(method\);/);
+ assert.match(api,/if\(action!=='deliver'&&!method\)return unwrap\(await client\(\)\.rpc\('quick_evalia_checkout',\{/);
+ assert.match(api,/if\(!used\)return unwrap\(await client\(\)\.rpc\('report_evalia_payment',\{\s*p_reservation_id:null,p_order_id:orderId/);
+ assert.match(api,/rpc\('report_evalia_payment_with_method',\{\s*p_order_id:orderId,p_amount:amount,p_request_id:requestId,p_method:used/);
+ // Un medio desconocido nunca se guarda ni se convierte en «sin dato».
+ assert.match(api,/if\(!PAYMENT_METHODS\.includes\(method\)\)throw new Error\('Medio de pago desconocido/);
  const quick=componentSource('OrderQuickActions');
- assert.match(quick,/if\(money&&!method\)\{setMethodError\('Elige cómo pagó: efectivo, QR o transferencia\.'\);return;\}/);
+ assert.doesNotMatch(quick,/setMethodError|Elige cómo pagó/);
+ assert.match(quick,/const used=money\?method\|\|null:null;/);
  assert.match(quick,/attempt\.current\.method!==used/,'cambiar el medio genera un intento nuevo');
- assert.match(quick,/<PaymentMethodChoices label="¿Cómo pagó\?"/);
+ assert.match(quick,/<PaymentMethodChoices label="Medio de pago \(opcional\)" clearable/);
+ assert.match(quick,/value:method\?paymentMethodLabel\(method\):'Sin dato'/,'la confirmación muestra el medio o «Sin dato»');
  const form=componentSource('PaymentForm');
- assert.match(form,/if\(!method\)\{setFormError\('Elige el medio de pago/);
- assert.match(form,/disabled=\{busy\|\|!amount\.trim\(\)\|\|!method\}/);
+ assert.doesNotMatch(form,/Elige el medio de pago/);
+ assert.match(form,/method:method\|\|null/);
+ assert.match(form,/disabled=\{busy\|\|!amount\.trim\(\)\}/);
+ assert.match(form,/<PaymentMethodChoices label="Medio de pago \(opcional\)" clearable/);
  assert.match(componentSource('PaymentHistory'),/paymentMethodLabel\(p\)/);
  for(const file of ['web/lib/workspace-loader.js','web/lib/order-page.js'])assert.match(read(file),/status,origin,method,note/,file);
 });

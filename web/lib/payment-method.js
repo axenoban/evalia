@@ -1,5 +1,5 @@
-// Medio de pago de cada cobro. Los cobros del personal lo exigen desde el 15-12-2026;
-// los anteriores quedan «sin dato» y los comprobantes del cliente cuentan como QR/transferencia.
+// Medio de pago de cada cobro. Fue obligatorio del 15-12-2026 al 17-12-2026 y ahora es opcional (UX-2, D1);
+// los cobros sin medio quedan «sin dato» y los comprobantes del cliente cuentan como QR/transferencia.
 export const PAYMENT_METHOD_OPTIONS=[['cash','Efectivo'],['qr','QR'],['transfer','Transferencia']];
 const LABELS={cash:'Efectivo',qr:'QR',transfer:'Transferencia',unknown:'Sin dato'};
 

@@ -22,13 +22,18 @@ test('B1: la barra de siguiente paso reutiliza las mismas condiciones y la confi
  assert.equal((orders.match(/<OrderQuickActions\b/g)||[]).length,1);
  assert.match(orders,/<OrderQuickActions compact order=\{o\}/);
 });
+// UX-2 (17-12-2026): orden del propietario — cobro, Editar/Imprimir, modelos, pago parcial, enlace, destino y «Más opciones».
 test('B1: orden del detalle — acciones principales arriba y anulación al final',()=>{
  const orders=section('Orders');
- const next=orders.indexOf('className="ev-order-next"'),models=orders.indexOf('className="ev-order-model-section"');
+ const next=orders.indexOf('className="ev-order-next"'),tools=orders.indexOf('className="ev-order-tools"'),models=orders.indexOf('className="ev-order-model-section"');
+ const partial=orders.indexOf('<details className="ev-order-management"'),link=orders.indexOf('<details className="ev-order-link-details"');
+ const destination=orders.indexOf('<details className="ev-order-print-details"');
  const more=orders.indexOf('<details className="ev-order-more">'),archive=orders.indexOf('Anular y ocultar pedido');
  const edit=orders.indexOf('✎ Editar pedido'),repeat=orders.indexOf('Repetir como nuevo pedido');
- assert.ok(next>0&&next<models&&models<more,'barra antes de modelos y «Más acciones» al final');
- assert.ok(more<edit&&more<repeat&&more<archive,'editar, repetir y anular dentro de «Más acciones»');
+ assert.ok(next>0&&next<tools&&tools<edit&&edit<models,'cobro arriba; Editar a la vista antes de modelos');
+ assert.ok(models<partial&&partial<link&&link<destination&&destination<more,'pago parcial, enlace, destino y «Más opciones» al final');
+ assert.ok(more<repeat&&repeat<archive,'repetir y anular dentro de «Más opciones», anular al final');
+ assert.match(orders,/<summary>Más opciones<\/summary>/);
  assert.match(orders,/disabled=\{pageBusy\|\|!canArchive\}/);
  assert.match(orders,/o\.status!=='voided'&&o\.fulfillment_method!=='legacy'&&<button type="button" className="button button-outline" disabled=\{pageBusy\} onClick=\{\(\)=>onPrint\(o,customer\)\}>/);
  assert.match(orders,/open=\{linkOpen===o\.id\}/);

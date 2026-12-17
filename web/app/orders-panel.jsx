@@ -32,11 +32,11 @@ function PaymentForm({targetId,onSubmit,busy,balance}){
   e.preventDefault();setFormError('');
   const parsed=amount.trim().replace(',','.');
   if(!/^\d+(?:\.\d{1,2})?$/.test(parsed)||Number(parsed)<=0){setFormError('Escribe un importe mayor a cero, con hasta 2 decimales (ej. 150,50).');return;}
-  if(!method){setFormError('Elige el medio de pago: efectivo, QR o transferencia.');return;}
+  // UX-2 (D1): el medio es opcional; sin medio el aviso queda «Sin dato».
   if(!requestId.current)requestId.current=uuid();
   const ok=await onSubmit({
    orderId:targetId,
-   amount:parsed,requestId:requestId.current,method,note:note.trim()||null
+   amount:parsed,requestId:requestId.current,method:method||null,note:note.trim()||null
   });
   if(ok){requestId.current=null;setAmount('');setNote('');setMethod('');setCustomAmount(false);}
  }
@@ -47,13 +47,13 @@ function PaymentForm({targetId,onSubmit,busy,balance}){
     <Field title="Importe recibido"><input type="text" name={'payment-'+targetId} inputMode="decimal" placeholder="Ej. 150,50" disabled={busy}
      value={amount} onChange={e=>{setAmount(e.target.value);setFormError('');requestId.current=null;}} required/></Field>
    </QuickOptions>
-   <PaymentMethodChoices value={method} busy={busy} onChange={value=>{setMethod(value);setFormError('');requestId.current=null;}}/>
+   <PaymentMethodChoices label="Medio de pago (opcional)" clearable value={method} busy={busy} onChange={value=>{setMethod(value);setFormError('');requestId.current=null;}}/>
    <Field title="Referencia u observación (opcional)">
     <input type="text" maxLength={1000} name="paymentNote" placeholder="N.º de operación, banco…"
      value={note} onChange={e=>{setNote(e.target.value);requestId.current=null;}}/></Field>
   </div>
   {formError&&<p className="form-error" role="alert">{formError}</p>}
-  <button className="button button-outline" type="submit" disabled={busy||!amount.trim()||!method}>
+  <button className="button button-outline" type="submit" disabled={busy||!amount.trim()}>
    {busy?'Registrando…':'＋ Informar pago para revisión'}</button>
  </form>;
 }
@@ -90,9 +90,9 @@ function LegacyCommitments({data,onConvert,busy}){
   </div>
  </details>;
 }
-function OrderQuickActions({order,finance,delivery,payments,onQuick,busy,compact=false}){
+function OrderQuickActions({order,finance,delivery,payments,onQuick,onReviewPayments,busy,compact=false}){
  const {ask}=useConfirmation();
- const [note,setNote]=useState(''),[method,setMethod]=useState(''),[methodError,setMethodError]=useState('');
+ const [note,setNote]=useState(''),[method,setMethod]=useState('');
  const attempt=useRef(null);
  const balance=amountCents(finance.pending??0);
  const excess=amountCents(finance.excess??0);
@@ -102,15 +102,14 @@ function OrderQuickActions({order,finance,delivery,payments,onQuick,busy,compact
  const canDeliver=balance===0n&&excess===0n&&remaining>0;
  async function run(action){
   const money=action!=='deliver',goods=action!=='pay';
-  if(money&&!method){setMethodError('Elige cómo pagó: efectivo, QR o transferencia.');return;}
-  setMethodError('');
+  // UX-2 (D1): el medio de pago es opcional; sin medio el cobro queda «Sin dato».
   const details=action==='pay'
    ?'¿Confirmas que recibiste '+formatBs(balance)+' y verificaste el ingreso? El pedido quedará pagado, pero sin retirar.'
    :action==='deliver'
    ?'¿Confirmas que entregaste físicamente las '+remaining+' prendas restantes? El pedido se cerrará como COMPLETADO.'
    :'¿Confirmas que recibiste '+formatBs(balance)+' y entregaste físicamente las '+remaining+' prendas restantes? Se cerrará el pedido COMPLETADO.';
-  if(!await ask({severity:'critical',title:action==='pay'?'Confirmar cobro':action==='deliver'?'Confirmar entrega':'Confirmar cobro y entrega',message:details,facts:[...(money?[{label:'Importe recibido',value:formatBs(balance)},{label:'Medio de pago',value:paymentMethodLabel(method)}]:[]),...(goods?[{label:'Prendas entregadas',value:remaining}]:[])],notice:'Esta operación se registra en el historial y no puede deshacerse desde el panel.',confirmLabel:action==='pay'?'Registrar cobro':action==='deliver'?'Registrar entrega':'Cobrar y entregar'}))return;
-  const used=money?method:null;
+  if(!await ask({severity:'critical',title:action==='pay'?'Confirmar cobro':action==='deliver'?'Confirmar entrega':'Confirmar cobro y entrega',message:details,facts:[...(money?[{label:'Importe recibido',value:formatBs(balance)},{label:'Medio de pago',value:method?paymentMethodLabel(method):'Sin dato'}]:[]),...(goods?[{label:'Prendas entregadas',value:remaining}]:[])],notice:'Esta operación se registra en el historial y no puede deshacerse desde el panel.',confirmLabel:action==='pay'?'Registrar cobro':action==='deliver'?'Registrar entrega':'Cobrar y entregar'}))return;
+  const used=money?method||null:null;
   if(!attempt.current||attempt.current.action!==action||attempt.current.note!==note||attempt.current.method!==used)
    attempt.current={id:uuid(),action,note,method:used};
   const ok=await onQuick({orderId:order.id,action,requestId:attempt.current.id,method:used,
@@ -119,15 +118,16 @@ function OrderQuickActions({order,finance,delivery,payments,onQuick,busy,compact
  }
  if(order.status!=='active')return null;
  // Variante compacta: mismas condiciones canPay/canDeliver y misma confirmación crítica, sin textos largos.
+ // UX-2 (D2): «Marcar pagado» es la acción principal y «Pagado y entregado» la secundaria; el medio va plegado.
  if(compact)return <div className="ev-next-step-actions" role="group" aria-label="Siguiente paso del pedido">
-  {pendingEvidence&&<p className="express-warning" role="alert">Hay un comprobante sin resolver. Revísalo en Pagos antes de registrar un cobro total.</p>}
+  {pendingEvidence&&<p className="express-warning" role="alert">Hay un aviso de pago sin revisar. Apruébalo o recházalo en Pagos antes de marcar el pago.</p>}
+  {pendingEvidence&&onReviewPayments&&<button type="button" className="button express-primary" disabled={busy} onClick={onReviewPayments}>Revisar el pago</button>}
   {excess>0n&&<p className="express-warning" role="alert">Existe un exceso de dinero aprobado. Concílialo antes del cierre rápido.</p>}
-  {canPay&&<PaymentMethodChoices label="¿Cómo pagó?" value={method} busy={busy} onChange={value=>{setMethod(value);setMethodError('');}}/>}
-  {methodError&&<p className="form-error" role="alert">{methodError}</p>}
-  {canPay&&remaining>0&&<button type="button" className="button express-primary" disabled={busy} onClick={()=>run('pay_deliver')}>✓ Cobrar {formatBs(balance)} y entregar todo</button>}
-  {canPay&&<button type="button" className={'button '+(remaining>0?'express-secondary':'express-primary')} disabled={busy} onClick={()=>run('pay')}>Registrar pago total</button>}
+  {canPay&&<button type="button" className="button express-primary" disabled={busy} onClick={()=>run('pay')}>✓ Marcar pagado · {formatBs(balance)}</button>}
+  {canPay&&remaining>0&&<button type="button" className="button express-secondary" disabled={busy} onClick={()=>run('pay_deliver')}>Pagado y entregado</button>}
   {canDeliver&&<button type="button" className="button express-primary" disabled={busy} onClick={()=>run('deliver')}>✓ Entregar todo y completar</button>}
-  {(canPay||canDeliver)&&<details className="ev-next-step-note"><summary>Agregar nota (opcional)</summary>
+  {(canPay||canDeliver)&&<details className="ev-next-step-note"><summary>{canPay?(method?'Medio: '+paymentMethodLabel(method)+' · nota (opcional)':'Medio de pago o nota (opcional)'):'Agregar nota (opcional)'}</summary>
+   {canPay&&<PaymentMethodChoices label="Medio de pago (opcional)" clearable value={method} busy={busy} onChange={value=>{setMethod(value);attempt.current=null;}}/>}
    <input type="text" maxLength={1000} value={note} aria-label="Nota o referencia de operación" placeholder="Ej. n.º de operación, banco…" onChange={e=>{setNote(e.target.value);attempt.current=null;}}/>
   </details>}
  </div>;
@@ -145,8 +145,7 @@ function OrderQuickActions({order,finance,delivery,payments,onQuick,busy,compact
     Hay un comprobante o aviso de pago sin resolver. Revísalo en Pagos antes de registrar un cobro total para evitar duplicarlo.
    </p>}
   {excess>0n&&<p className="express-warning" role="alert">Existe un exceso de dinero aprobado. Concílialo antes de usar el cierre rápido.</p>}
-  {canPay&&<PaymentMethodChoices label="¿Cómo pagó?" value={method} busy={busy} onChange={value=>{setMethod(value);setMethodError('');}}/>}
-  {methodError&&<p className="form-error" role="alert">{methodError}</p>}
+  {canPay&&<PaymentMethodChoices label="Medio de pago (opcional)" clearable value={method} busy={busy} onChange={value=>{setMethod(value);attempt.current=null;}}/>}
   {(canPay||canDeliver)&&<label className="express-note">
    <span>Nota o referencia de operación (opcional)</span>
    <input type="text" maxLength={1000} value={note} placeholder="Ej. n.º de operación, banco…"
@@ -262,7 +261,7 @@ function OrderEditPanel({order,data,busy,onSave,onCancel}){
   <p className="small-note">Solo pedidos activos sin pagos, entregas ni enlace privado activo. No modifica cobros ya realizados ni envía mensajes automáticamente.</p>
  </form>;
 }
-function Orders({data:workspace,focusOrder,onClearFocus,onRepeat,onReport,onComplete,onQuick,onIssueLink,onRevokeLink,onConvertLegacy,onUpdateFulfillment,onPrint,onPrintLabels,onEdit,onArchiveOrder,onArchiveCompleted,onPreparation,busy,canManage=true}){
+function Orders({data:workspace,focusOrder,onClearFocus,onRepeat,onReport,onComplete,onQuick,onIssueLink,onRevokeLink,onConvertLegacy,onUpdateFulfillment,onPrint,onPrintLabels,onEdit,onArchiveOrder,onArchiveCompleted,onPreparation,onReviewPayments,busy,canManage=true}){
  const {ask}=useConfirmation();
  const destinations=useMemo(()=>workspaceDestinations(workspace),[workspace.customers,workspace.orders]);// eslint-disable-line react-hooks/exhaustive-deps
  const now=Date.now();
@@ -327,6 +326,7 @@ function Orders({data:workspace,focusOrder,onClearFocus,onRepeat,onReport,onComp
        !data.models.some(m=>m.id===l.model_id&&m.is_active))?'Composición antigua o modelo inactivo':
      o.lines.some(l=>data.stock[l.model_id]?.blocked)?'Modelo con inventario en revisión':
      !Number.isSafeInteger(o.revision)?'Falta habilitar la edición en Supabase':null;
+    const linkBlocksEdit=editReason==='Tiene un enlace privado activo';
     const canArchive=!o.archived_at&&((o.status==='completed'&&!relatedPayments.some(p=>p.status==='pending'||p.status==='observed'))||(o.status==='active'&&!relatedPayments.length&&!data.deliveries.some(d=>d.order_id===o.id)&&Number(delivery.delivered)===0));
     const sizes=[...new Set(o.lines.map(l=>l.size_label_snapshot??data.models.find(m=>m.id===l.model_id)?.size_label).filter(Boolean))];
     const prepGroups=preparationGroups(o);
@@ -369,16 +369,32 @@ function Orders({data:workspace,focusOrder,onClearFocus,onRepeat,onReport,onComp
        {amountCents(finance.pending)>0n&&amountCents(finance.approved)>0n&&
         <small>Abonos aprobados: {formatBs(amountCents(finance.approved))}</small>}
       </div>}
-      {canManage&&<div className="ev-order-next" aria-label="Acciones principales del pedido">
-       {o.status==='active'&&<OrderQuickActions compact order={o} finance={finance} delivery={delivery}
-        payments={relatedPayments} onQuick={onQuick} busy={pageBusy}/>}
-       <div className="ev-next-step-secondary">
-        {readyDays!==null&&customer?.whatsapp&&<a className="button button-outline ev-ready-notify" target="_blank" rel="noopener noreferrer"
-         href={whatsappLink(customer.whatsapp,readyMessage({customer,order:o,balanceCents:amountCents(finance.pending??0)}))}>💬 Avisar: pedido listo</a>}
-        {o.status!=='voided'&&o.fulfillment_method!=='legacy'&&<button type="button" className="button button-outline" disabled={pageBusy} onClick={()=>onPrint(o,customer)}>🖨 {o.fulfillment_method==='shipping'?'Imprimir etiqueta':'Imprimir comprobante'}</button>}
-        {!o.archived_at&&o.status==='active'&&<button type="button" className="button button-outline" aria-expanded={linkOpen===o.id} onClick={()=>{setLinkOpen(o.id);window.requestAnimationFrame(()=>document.getElementById('order-link-'+o.id)?.scrollIntoView({block:'nearest'}));}}>WhatsApp y enlace</button>}
-       </div>
+      {/* UX-2: el cobro primero; luego Editar, Imprimir y Avisar; los plegables siguen el orden del propietario. */}
+      {canManage&&o.status==='active'&&<div className="ev-order-next" aria-label="Acciones principales del pedido">
+       <OrderQuickActions compact order={o} finance={finance} delivery={delivery}
+        payments={relatedPayments} onQuick={onQuick} onReviewPayments={onReviewPayments} busy={pageBusy}/>
+       {/* Solo aparece cuando ya se puede cerrar: pago total aprobado, sin exceso y todo entregado. */}
+       {Number(finance.pending)===0&&Number(finance.excess)===0&&Number(delivery.remaining)===0&&<button className="button button-primary" type="button"
+        disabled={pageBusy} onClick={()=>onComplete(o.id)}>✓ Marcar COMPLETADO</button>}
       </div>}
+      {canManage&&<div className="ev-order-tools" role="group" aria-label="Herramientas del pedido">
+       {o.status==='active'&&<button type="button" className="button button-outline ev-order-edit-button" disabled={pageBusy||Boolean(editReason)} aria-expanded={editingId===o.id}
+        onClick={()=>setEditingId(current=>current===o.id?null:o.id)}>{editingId===o.id?'Cerrar edición':'✎ Editar pedido'}</button>}
+       {o.status!=='voided'&&o.fulfillment_method!=='legacy'&&<button type="button" className="button button-outline" disabled={pageBusy} onClick={()=>onPrint(o,customer)}>🖨 Imprimir</button>}
+       {readyDays!==null&&customer?.whatsapp&&<a className="button button-outline ev-ready-notify" target="_blank" rel="noopener noreferrer"
+        href={whatsappLink(customer.whatsapp,readyMessage({customer,order:o,balanceCents:amountCents(finance.pending??0)}))}>💬 Avisar: pedido listo</a>}
+      </div>}
+      {/* D3: no se amplía la edición; el motivo queda a la vista y el enlace activo puede desactivarse para editar. */}
+      {canManage&&o.status==='active'&&editReason&&<div className="ev-edit-blocked">
+       <p className="ev-edit-restriction">No se puede editar: {editReason.charAt(0).toLowerCase()+editReason.slice(1)}.</p>
+       {linkBlocksEdit&&<button type="button" className="button button-outline" disabled={pageBusy} onClick={async()=>{
+        if(!await ask({severity:'warning',title:'Desactivar enlace privado',message:'El cliente ya no podrá abrir el enlace actual. Después de editar puedes crear un enlace nuevo y enviárselo.',facts:[{label:'Cliente',value:customer?.name||'Cliente'}],confirmLabel:'Desactivar enlace'}))return;
+        if(await onRevokeLink(o.id))setEditingId(o.id);
+       }}>Desactivar enlace para editar</button>}
+      </div>}
+      {canManage&&editingId===o.id&&!editReason&&<OrderEditPanel key={o.id+'-'+o.revision}
+       order={o} data={data} busy={pageBusy} onCancel={()=>setEditingId(null)}
+       onSave={async params=>{const ok=await onEdit(params);if(ok)setEditingId(null);return ok;}}/>}
       {Number(finance.excess)>0&&<Notice type="error">Existe exceso de pago para conciliación: {formatBs(amountCents(finance.excess))}. No se puede cerrar automáticamente.</Notice>}
       <section className="ev-order-model-section" aria-label="Modelos incluidos en el pedido">
        <h3>Modelos</h3>
@@ -399,56 +415,33 @@ function Orders({data:workspace,focusOrder,onClearFocus,onRepeat,onReport,onComp
         })}
        </div>
       </section>
-      {canManage&&<details className="ev-order-print-details" aria-label="Impresión y destino del pedido">
-       <summary>Impresión y destino <span aria-hidden="true">⌄</span></summary>
-       <section className="order-shipping-panel ev-order-shipping" aria-label="Entrega e impresión">
-        {o.fulfillment_method==='shipping'&&<p>Destino: {o.shipping_destination}</p>}
-        {o.fulfillment_method==='legacy'&&<p>Pedido anterior a la clasificación de entregas. Indica cómo se entregará para habilitar la impresión.</p>}
-        {o.status!=='voided'&&o.fulfillment_method!=='legacy'&&<button type="button" className="button button-primary"
-         disabled={pageBusy} onClick={()=>onPrint(o,customer)}>🖨 {o.fulfillment_method==='shipping'?'Vista previa de etiqueta de envío':'Vista previa del comprobante'}</button>}
-        {o.status==='active'&&<details className="order-delivery-details">
-         <summary>{o.fulfillment_method==='legacy'?'Clasificar entrega para imprimir':'Corregir destino o modalidad'}</summary>
-         <OrderDeliveryEditor order={o} customer={customer} onSave={onUpdateFulfillment} busy={pageBusy} destinations={destinations}/>
-        </details>}
-       </section>
-      </details>}
-      {canManage&&<div id={'order-link-'+o.id}>
-      <details className="ev-order-link-details" open={linkOpen===o.id} onToggle={e=>{const opened=e.currentTarget.open;setLinkOpen(current=>opened?o.id:current===o.id?null:current);}}>
-       <summary>WhatsApp y enlace privado <span aria-hidden="true">⌄</span></summary>
-       {!o.archived_at&&<OrderLinkPanel order={o} data={data} onIssue={onIssueLink} onRevoke={onRevokeLink} busy={pageBusy}/>}
-      </details>
-      </div>}
-      <details className="ev-order-management" aria-label="Gestión y acciones del pedido">
-       <summary><span>{o.status==='active'?'Cobro y cierre':'Historial y seguimiento'}</span></summary>
+      {/* Pago parcial en un solo nivel: historial y aviso de abono juntos. */}
+      <details className="ev-order-management" aria-label="Pagos del pedido">
+       <summary><span>{o.status==='active'&&amountCents(finance.pending)>0n?'Pago parcial (abono)':'Pagos registrados'}{relatedPayments.length>0&&<small> · {relatedPayments.length} {relatedPayments.length===1?'registro':'registros'}</small>}</span></summary>
        <div className="order-operations ev-order-operations">
-        <details className="order-advanced" aria-label="Abonos y comprobantes">
-         <summary>Abonos y comprobantes <span>Ver historial</span></summary>
-         <div className="order-advanced-body">
-          <h3>Historial de pagos</h3>
-          <PaymentHistory items={relatedPayments}/>
-          {o.status==='active'&&Number(finance.pending)>0&&
-           <PaymentForm targetId={o.id} onSubmit={onReport} busy={pageBusy} balance={finance.pending}/>}
-         </div>
-        </details>
-        {canManage&&o.status==='active'&&<button className="button button-primary" type="button"
-         disabled={pageBusy||Number(finance.pending)!==0||Number(finance.excess)!==0||Number(delivery.remaining)!==0}
-         onClick={()=>onComplete(o.id)}>✓ Marcar COMPLETADO</button>}
+        <PaymentHistory items={relatedPayments}/>
+        {o.status==='active'&&Number(finance.pending)>0&&
+         <PaymentForm targetId={o.id} onSubmit={onReport} busy={pageBusy} balance={finance.pending}/>}
         {o.status==='completed'&&<p className="small-note">Pedido completado: pago acreditado y retirada total registrados. El enlace privado queda inactivo.</p>}
        </div>
       </details>
-      <details className="ev-order-more">
-       <summary>Más acciones</summary>
-       <div className="ev-order-more-body">
-      {canManage&&o.status==='active'&&<div className="ev-order-edit-access">
-       <button type="button" className="button button-outline ev-order-edit-button" disabled={pageBusy||Boolean(editReason)}
-        onClick={()=>setEditingId(current=>current===o.id?null:o.id)}>
-        {editingId===o.id?'Cerrar edición':'✎ Editar pedido'}
-       </button>
-       {editReason&&<span className="ev-edit-restriction">{editReason}</span>}
+      {canManage&&<div id={'order-link-'+o.id}>
+      <details className="ev-order-link-details" open={linkOpen===o.id} onToggle={e=>{const opened=e.currentTarget.open;setLinkOpen(current=>opened?o.id:current===o.id?null:current);}}>
+       <summary><strong className="ev-link-summary-title">WhatsApp y enlace privado{o.status==='active'&&!editReason&&<small>Al activar el enlace ya no se puede editar el pedido</small>}</strong><span aria-hidden="true">⌄</span></summary>
+       {!o.archived_at&&<OrderLinkPanel order={o} data={data} onIssue={onIssueLink} onRevoke={onRevokeLink} busy={pageBusy}/>}
+      </details>
       </div>}
-      {canManage&&editingId===o.id&&!editReason&&<OrderEditPanel key={o.id+'-'+o.revision}
-       order={o} data={data} busy={pageBusy} onCancel={()=>setEditingId(null)}
-       onSave={async params=>{const ok=await onEdit(params);if(ok)setEditingId(null);return ok;}}/>}
+      {canManage&&o.status==='active'&&<details className="ev-order-print-details" aria-label="Destino y modalidad del pedido">
+       <summary>{o.fulfillment_method==='legacy'?'Clasificar entrega para imprimir':'Destino y modalidad'} <span aria-hidden="true">⌄</span></summary>
+       <section className="order-shipping-panel ev-order-shipping" aria-label="Destino y modalidad">
+        {o.fulfillment_method==='shipping'&&<p>Destino: {o.shipping_destination}</p>}
+        {o.fulfillment_method==='legacy'&&<p>Pedido anterior a la clasificación de entregas. Indica cómo se entregará para habilitar la impresión.</p>}
+        <OrderDeliveryEditor order={o} customer={customer} onSave={onUpdateFulfillment} busy={pageBusy} destinations={destinations}/>
+       </section>
+      </details>}
+      <details className="ev-order-more">
+       <summary>Más opciones</summary>
+       <div className="ev-order-more-body">
       <button type="button" className="button button-outline" disabled={pageBusy||o.status==='voided'} onClick={()=>onRepeat(o)}>Repetir como nuevo pedido</button>
       {canManage&&!o.archived_at&&<div className="ev-order-archive-action">
         <button type="button" className="button ev-archive-button" disabled={pageBusy||!canArchive} onClick={async()=>{
