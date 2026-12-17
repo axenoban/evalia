@@ -1,6 +1,6 @@
 # UX-2 · Análisis UX del pedido abierto (17-12-2026)
 
-Estado: **implementado en la rama `claude/epic-cerf-0tu9dr` y en la vista previa con QA; producción sin cambios.** El propietario aprobó D1, D2, D3 y D5 el 17-12-2026 (sección 8). **D4 está resuelta:** los pedidos anteriores del cliente no se muestran dentro del pedido. Publicar en producción requiere una aprobación aparte. La implementación y su verificación están en la sección 11.
+Estado: **en producción desde el 17-12-2026.** El propietario aprobó D1, D2, D3 y D5 para la vista previa con QA y luego su publicación («Súbelo a producción, apruebo todas las actualizaciones»). **D4 está resuelta:** los pedidos anteriores del cliente no se muestran dentro del pedido. La implementación y su verificación están en la sección 11, y el resultado en producción en la sección 12.
 
 Rama de trabajo: `claude/epic-cerf-0tu9dr`. Base: `8a0c931`, igual en `dev/evalia-core` y `main`.
 
@@ -267,3 +267,18 @@ Con el código real y un servidor simulado que registra cada llamada, a **360 y 
 Desde el 15-12-2026, si una **vendedora** registra un pago parcial **eligiendo un medio**, la base lo rechaza: `report_evalia_payment_with_method` exige administrador (propietaria u operadora), aunque el formulario se muestra a las vendedoras. Antes del 17-12 el medio era obligatorio, así que una vendedora no podía informar ningún pago.
 
 Con D1, la vendedora **sin elegir medio** usa `report_evalia_payment`, permitido al personal, y funciona. Si elige un medio, sigue recibiendo el rechazo. Resolverlo toca permisos (permitir el medio a las vendedoras en la base, u ocultarles el selector), así que **queda para decisión del propietario** junto con el resto del área de seguridad.
+
+## 12. Resultado en producción (17-12-2026)
+
+- PR #50 con CI en verde (`node`, `next`, `postgres` y Vercel). `e7f846c` pasó a `main` y `dev/evalia-core` por fast-forward. GitHub marca el PR como fusionado.
+- Antes de publicar se comprobó en producción que las cinco funciones usadas siguen habilitadas para `authenticated`:
+  - `quick_evalia_checkout` y `quick_evalia_checkout_with_method`;
+  - `report_evalia_payment` y `report_evalia_payment_with_method`;
+  - `revoke_evalia_order_link`.
+- **Sin migración ni cambios de datos.**
+- Vercel `dpl_Herq1EaLq9G6829aZgz2tQSFz1V1` (producción) en READY, con el alias `evalia-nine.vercel.app`.
+- El código servido trae lo nuevo («Revisar el pago», «Desactivar enlace para editar», «Medio de pago (opcional)», barra de herramientas y selector de documento) y apunta solo a la base de producción.
+- `/` a 360 px, tres cargas: FCP entre 0,32 y 0,59 s, carga completa entre 0,68 y 1,12 s, sin errores de página.
+- Sin errores de ejecución en producción. Vercel registró «Invalid API key» en `/catalogo`, pero solo en la vista previa: es la clave de servidor de marcador inválido que la vista previa usa a propósito (docs/63 y docs/70). No es de producción ni de este cambio.
+- Pendiente de la validación humana con datos reales: cobrar con y sin medio, imprimir comprobante y etiqueta, y desactivar un enlace para editar.
+- Sigue abierto el hallazgo previo de la sección 11 (vendedora que elige un medio de pago), para decisión del propietario.
