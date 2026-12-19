@@ -303,3 +303,10 @@ Verificación con datos ficticios, a 360 y 768 px:
 - sin errores de página.
 
 Pruebas: `npm run check` 323 de 323 (una nueva en `tests/orders-edit-ui.test.mjs`), `next build` y Excel correctos.
+
+Resultado en producción (19-12-2026):
+
+- PR #51 con CI en verde (node, next, postgres) → `b0a7cdd` en `main` y `dev/evalia-core` (fast-forward). GitHub marca el PR como fusionado.
+- Vercel `dpl_8E2aV3tmBAow3XqUcisUA1F4Hmkb` (producción) en READY.
+- El código servido trae la lista «Agregar modelos con stock» y los avisos nuevos, y apunta solo a la base de producción.
+- Sin errores de ejecución en la última hora. Sin cambios en la base de datos.
