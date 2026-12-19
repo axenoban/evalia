@@ -1,8 +1,8 @@
 # Finanzas · Accesos por usuario y Costos por talla (19-12-2026)
 
-Estado: **en QA y vista previa.** El propietario aprobó las maquetas y el reparto del 40 % («Apruebo las maquetas y el 40 %, empieza en QA»). **No está en producción:** se publica solo con una aprobación expresa.
+Estado: **en producción desde el 19-12-2026.** El propietario aprobó las maquetas y el reparto del 40 % («Apruebo las maquetas y el 40 %, empieza en QA») y luego la publicación («Apruebo, súbelo a producción»). El resultado está en la sección 5.
 
-Rama: `claude/epic-cerf-0tu9dr`. Base: `463a681`, igual en `dev/evalia-core` y `main`.
+Rama: `claude/epic-cerf-0tu9dr`. Publicado `6323b4b` en `dev/evalia-core` y `main` por avance rápido desde `463a681`.
 
 > **Cifras:** todas las de este documento, de las pruebas y del simulador son **sintéticas**. Las cifras reales del propietario (precio de la tela, consumo por color, costos de confección) no se guardan en este repositorio público. Se cargan en la aplicación.
 
@@ -12,12 +12,13 @@ Rama: `claude/epic-cerf-0tu9dr`. Base: `463a681`, igual en `dev/evalia-core` y `
 |---|---|
 | Quién ve Finanzas | El propietario, y quien él habilite. |
 | Accesos | El propietario define y cambia qué ve y qué hace cada usuario. |
-| Cierre de feria | El cierre «a ciegas» se descartó. El cierre de feria y los gastos pertenecen a **Caja**, que empieza el 1-ene-2027. |
+| Cierre de feria | El cierre «a ciegas» se descartó. El cierre de feria y los gastos pertenecen a **Caja**. **Cambio del 19-12-2026:** el propietario quiere que el primer cierre empiece el 19-12-2026 (día de feria) y que los cierres se cuenten **por llegada de mercadería**, hasta que se venda cierto porcentaje o se agote. Se diseña en el bloque «Corte y socios». |
+| Margen | Margen bruto = ganancia ÷ **precio de venta** (definición financiera estándar). Multiplicar el costo por 1,35 es un **recargo** del 35 % sobre el costo, que equivale a un margen de 25,9 % sobre la venta. Ver 3.2. |
 | Costos | Se calculan completos y se guardan con historial, para actualizarlos cuando cambien los precios. |
 | Tela | Se compra por metros. Los rollos traen menos de lo que dice la etiqueta: se registra una pérdida promedio por rollo, o lo medido. |
 | Ficha | Una por talla (M, XL, 2XL…). Vale para todos los modelos de esa talla. |
 | Gastos compartidos | 50 % Evalia y 25 % para cada propietario. Llega con Caja. |
-| Pago a socios | Mensual: 40 % de la utilidad neta (50 % cuando la reserva cubra 2 meses). Empieza después del primer mes de Caja. |
+| Pago a socios | Mensual: 40 % de la utilidad neta (50 % cuando la reserva cubra 2 meses). Empieza después del primer mes de Caja. Cómo se une con los cierres por llegada se define en «Corte y socios». |
 
 En este bloque solo se implementan **Accesos** y **Costos por talla**. Caja y Reparto aparecen en Finanzas como pestañas deshabilitadas con su fecha. Todavía no tienen datos ni funciones.
 
@@ -175,6 +176,14 @@ docena = 12 × prenda
 **Margen:**
 - Margen = ganancia ÷ precio de venta. Meta: **35 %**.
 - La pantalla calcula el precio mínimo para la meta: 201,72 ÷ 0,65 → 310,34 Bs.
+- **Margen y recargo no son lo mismo** (decisión del 19-12-2026: se usa el margen sobre la venta, que es el que sirve para comparar con ventas, gastos y utilidad neta). Ejemplo sintético con costo de 200,00 Bs por docena:
+
+  | Cálculo | Precio | Ganancia | Margen sobre la venta |
+  |---|---|---|---|
+  | Recargo: costo × 1,35 | 270,00 Bs | 70,00 Bs | 25,9 % |
+  | Margen: costo ÷ 0,65 | 307,69 Bs | 107,69 Bs | 35,0 % |
+
+  Para un margen M sobre la venta, el precio es costo ÷ (1 − M). Un recargo R sobre el costo da un margen de R ÷ (1 + R).
 
 ### 3.3 Historial y Estadísticas
 
@@ -208,6 +217,7 @@ docena = 12 × prenda
   - `costos_por_talla`
   - `costos_por_talla_orden_precio`
   - `accesos_costos_sin_service_role`
+  - `accesos_preparacion_completa_admin`
 
   `108_accesos_costos`: **59/59**. 72 funciones `security definer` en el inventario; las 7 nuevas ejecutables solo por `authenticated`.
 - **Pruebas Node:** 339/339. **Compilación** de Next sin errores.
@@ -220,6 +230,36 @@ docena = 12 × prenda
     - quitar «Pedidos» → también se quitan aprobar y anular;
     - guardar accesos con contraseña y código.
   - Perfiles probados: vendedor, «solo conteo», «ver costos sin editar» y cuenta sin secciones.
+- **CI** en `6323b4b`: postgres, node, next, Compilar Next.js, Tests de dominio y dashboard y Vercel Preview Comments en verde.
+
+### 5.1 Producción (19-12-2026)
+
+**Supabase:**
+
+- Respaldo `evalia_respaldo_20261219_v20`:
+  - 37 tablas y 3.033 filas;
+  - 142 objetos de almacenamiento;
+  - 86 definiciones de funciones y 54 políticas anteriores.
+- Ensayo con deshacer:
+  - todos los reemplazos de contrato coincidieron una vez;
+  - costo sintético 183,90 Bs (6,5 m / 20 / 10 colores), igual que las pruebas;
+  - comprobado que no quedó nada del ensayo.
+- Migraciones aplicadas: `accesos_por_usuario` y `costos_por_talla`. Son el texto exacto de los dos archivos del repositorio, que ya incluyen las correcciones hechas en QA.
+- Comprobaciones:
+  - 72 funciones `security definer`;
+  - ninguna ejecutable por `anon`, y las 7 nuevas no las ejecuta `service_role`;
+  - funciones internas no expuestas;
+  - la marca del pedido completo sigue siendo de Administrador.
+- Conteos de las 37 tablas sin cambios. 0 accesos personalizados (todos usan su plantilla). 0 costos por modelo: no había ninguno cargado, así que no se reemplazó nada.
+- Huella de funciones igual a QA, salvo `get_model_stock` y `request_evalia_customer_link`. Ya eran distintas antes de esta publicación y no se tocaron.
+- Avisos de seguridad: los mismos de antes. Las 2 tablas nuevas tienen RLS sin políticas a propósito: solo se usan a través de funciones.
+
+**Web:**
+
+- `6323b4b` publicado en `main` y `dev/evalia-core` por avance rápido.
+- Vercel `dpl_8qbjxLzRLXo1dz9Wn78qF6kS5ZRr`: READY.
+- El dominio responde 200 y sirve los estilos nuevos. Sin errores en ejecución.
+- Pendiente del propietario: entrar, revisar Finanzas, cargar el precio de la tela y las fichas reales, y revisar los accesos de cada cuenta.
 
 ## 6. Diferencias con la maqueta (para el propietario)
 
