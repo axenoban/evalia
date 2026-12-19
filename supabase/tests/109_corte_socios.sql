@@ -248,13 +248,13 @@ select is((select j->'waiting'->>'left' from c4),'0','nada queda en espera');
 select throws_ok($q$select public.set_evalia_owned_sizes(array['M'])$q$,'23514',null,'con cierres guardados las tallas ya no cambian');
 reset role;
 update public.finance_settings set evalia_sizes=array['M'];
--- Pedido mixto P2: 6 de A (60 Bs) y 2 de B (10 Bs), con un pago de 35 Bs. Feria: 1 de B después del conteo de A.
+-- Pedido mixto P2: 6 de A (60 Bs) y 6 de B (30 Bs), con un pago de 45 Bs. Feria: 1 de B después del conteo de A.
 insert into public.orders(id,customer_id,status,confirmed_at) values
  ('b1090000-0000-4000-8000-0000000000f4','b1090000-0000-4000-8000-000000000031','active',now()-interval '2 hours');
 insert into public.order_lines(order_id,model_id,quantity,dozen_count,extra_units,price_dozen_bs,subtotal_bs) values
- ('b1090000-0000-4000-8000-0000000000f4','b1090000-0000-4000-8000-0000000000a1',6,0,6,120,60),('b1090000-0000-4000-8000-0000000000f4','b1090000-0000-4000-8000-0000000000b1',2,0,2,60,10);
+ ('b1090000-0000-4000-8000-0000000000f4','b1090000-0000-4000-8000-0000000000a1',6,0,6,120,60),('b1090000-0000-4000-8000-0000000000f4','b1090000-0000-4000-8000-0000000000b1',6,0,6,60,30);
 insert into public.payment_reports(request_id,order_id,amount_bs,status,origin,approved_at,approved_by) values
- (gen_random_uuid(),'b1090000-0000-4000-8000-0000000000f4',35,'approved','admin',now()-interval '1 hour','b1090000-0000-4000-8000-000000000002');
+ (gen_random_uuid(),'b1090000-0000-4000-8000-0000000000f4',45,'approved','admin',now()-interval '1 hour','b1090000-0000-4000-8000-000000000002');
 insert into public.inventory_events(request_id,model_id,actor_id,operation,input_units,before_units,after_units,delta_units,available_after,resulting_version,created_at,price_dozen_bs)
  values(gen_random_uuid(),'b1090000-0000-4000-8000-0000000000b1','b1090000-0000-4000-8000-000000000002','set_available',2,3,2,-1,2,4,now()-interval '20 minutes',60);
 update public.model_inventory set on_hand=2 where model_id='b1090000-0000-4000-8000-0000000000b1';
@@ -299,23 +299,24 @@ insert into public.finance_size_cost_sheets(request_id,size_label,version,meters
 select is(evalia_security.cut_lot_cost('L','2026-11-03'),6000::bigint,'una ficha de otro día no cambia ese costo');
 select is(evalia_security.cut_lot_cost('L','2026-11-21'),7000::bigint,'desde su día rige la ficha nueva');
 -- Pedido confirmado antes de cargar el stock (después «Cargar llegada» el mismo día): sale de esa llegada. Solo lo que
--- nunca tuvo stock queda sin asignar. C: 2 vendidas y llegan 6. D: 8 vendidas y llegan 6.
+-- nunca tuvo stock queda sin asignar. C: 6 vendidas y llegan 12. D: 8 vendidas y llegan 6.
 insert into public.models(id,name,size_label,price_dozen_bs) values
  ('b1090000-0000-4000-8000-0000000000c9','Blusa 109 C','M',120),('b1090000-0000-4000-8000-0000000000d9','Blusa 109 D','M',120);
 insert into public.orders(id,customer_id,status,confirmed_at) values
  ('b1090000-0000-4000-8000-0000000000f9','b1090000-0000-4000-8000-000000000031','active',now()-interval '50 minutes');
 insert into public.order_lines(order_id,model_id,quantity,dozen_count,extra_units,price_dozen_bs,subtotal_bs) values
- ('b1090000-0000-4000-8000-0000000000f9','b1090000-0000-4000-8000-0000000000c9',2,0,2,120,20),
+ ('b1090000-0000-4000-8000-0000000000f9','b1090000-0000-4000-8000-0000000000c9',6,0,6,120,60),
  ('b1090000-0000-4000-8000-0000000000f9','b1090000-0000-4000-8000-0000000000d9',8,0,8,120,80);
 insert into public.inventory_events(request_id,model_id,actor_id,operation,input_units,before_units,after_units,delta_units,available_after,resulting_version,created_at,price_dozen_bs) values
- (gen_random_uuid(),'b1090000-0000-4000-8000-0000000000c9','b1090000-0000-4000-8000-000000000002','add',6,0,6,6,6,1,now()-interval '40 minutes',null),
+ (gen_random_uuid(),'b1090000-0000-4000-8000-0000000000c9','b1090000-0000-4000-8000-000000000002','add',12,0,12,12,12,1,now()-interval '40 minutes',null),
  (gen_random_uuid(),'b1090000-0000-4000-8000-0000000000d9','b1090000-0000-4000-8000-000000000002','add',6,0,6,6,6,1,now()-interval '40 minutes',null);
-update public.model_inventory set on_hand=6 where model_id in ('b1090000-0000-4000-8000-0000000000c9','b1090000-0000-4000-8000-0000000000d9');
+update public.model_inventory set on_hand=12 where model_id='b1090000-0000-4000-8000-0000000000c9';
+update public.model_inventory set on_hand=6 where model_id='b1090000-0000-4000-8000-0000000000d9';
 create temporary table fl as select * from evalia_security.cut_flows() f
  where f.model_id in ('b1090000-0000-4000-8000-0000000000c9','b1090000-0000-4000-8000-0000000000d9');
 select is((select string_agg(units||'/'||(lot_no is not null)||'/'||revenue_cents,',' order by lot_no nulls last) from fl
- where model_id='b1090000-0000-4000-8000-0000000000c9' and row_kind='alloc'),'2/true/2000','venta antes de cargar el stock: sale de esa llegada');
-select is((select remaining from fl where model_id='b1090000-0000-4000-8000-0000000000c9' and row_kind='lot'),4,'de la llegada quedan 4, igual que el stock');
+ where model_id='b1090000-0000-4000-8000-0000000000c9' and row_kind='alloc'),'6/true/6000','venta antes de cargar el stock: sale de esa llegada');
+select is((select remaining from fl where model_id='b1090000-0000-4000-8000-0000000000c9' and row_kind='lot'),6,'de la llegada quedan 6, igual que el stock');
 select is((select string_agg(units||'/'||(lot_no is not null)||'/'||revenue_cents,',' order by lot_no nulls last) from fl
  where model_id='b1090000-0000-4000-8000-0000000000d9' and row_kind='alloc'),'6/true/6000,2/false/2000','lo que nunca tuvo stock queda sin asignar');
 reset role;
