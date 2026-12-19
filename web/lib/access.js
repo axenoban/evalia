@@ -11,19 +11,20 @@ export const ACCESS_SECTIONS=Object.freeze([
  ['pagos','Pagos','Ver comprobantes y el resumen del día.'],
  ['clientes','Clientes','Datos e historial de clientes.'],
  ['stats','Estadísticas','Ventas por talla, ritmo de venta y exportación.'],
- ['fin','Finanzas','Costos por talla y, desde enero, caja y reparto.']
+ ['fin','Finanzas','Costos por talla, cortes y gastos. El mes y los socios son solo del propietario.']
 ].map(Object.freeze));
-// [clave, nombre, descripción, grupo]. Cierre de feria y gastos llegan con la fase de Caja (1-ene-2027).
+// [clave, nombre, descripción, grupo]. «Registrar conteo» incluye el cierre del día (dinero cobrado en la feria).
 export const ACCESS_ACTIONS=Object.freeze([
- ['conteo','Registrar conteo de stock','Anota cuántas prendas quedan al final del día.','v'],
+ ['conteo','Registrar conteo y cierre del día','Anota cuántas prendas quedan y el dinero cobrado en la feria.','v'],
  ['aprobar','Aprobar pagos y entregas','Confirmar que el dinero llegó, cobro rápido, entregas y completar.','v'],
  ['anular','Editar y anular pedidos','Cambiar modelos o entrega de un pedido, anularlo o archivarlo.','v'],
  ['editarcli','Editar clientes y enlaces','Corregir fichas de clientes y enviar enlaces privados.','v'],
  ['editarprod','Editar productos y stock','Crear modelos, cambiar precios, fotos, colores y stock.','v'],
  ['vercostos','Ver costos y margen','Costo por docena y margen de cada talla.','c'],
- ['fichas','Editar fichas y compras de tela','Cambiar consumos, insumos y precio de la tela. Incluye «Ver costos».','c']
+ ['fichas','Editar fichas y compras de tela','Cambiar consumos, insumos y precio de la tela. Incluye «Ver costos».','c'],
+ ['gastos','Registrar gastos','Anotar gastos del negocio (luz, ayudante, feria…). Los totales del mes los ve solo el propietario.','c']
 ].map(Object.freeze));
-export const ACCESS_GROUPS=Object.freeze([['v','Pedidos, pagos y productos'],['c','Costos']]);
+export const ACCESS_GROUPS=Object.freeze([['v','Pedidos, pagos y productos'],['c','Costos y gastos']]);
 export const ACCESS_KEYS=Object.freeze([...ACCESS_SECTIONS,...ACCESS_ACTIONS].map(([key])=>key));
 const SECTION_KEYS=new Set(ACCESS_SECTIONS.map(([key])=>key));
 export const ACCESS_LABELS=Object.freeze(Object.fromEntries([...ACCESS_SECTIONS,...ACCESS_ACTIONS].map(([key,label])=>[key,label])));
@@ -34,7 +35,7 @@ export const ACCESS_TEMPLATES=Object.freeze({
 export const TEMPLATE_NAMES=Object.freeze({operator:'Administrador',seller:'Vendedor'});
 // Cada acción incluye la sección donde se hace (igual que el servidor).
 const IMPLIES=Object.freeze({conteo:['productos'],editarprod:['productos'],aprobar:['pedidos','pagos'],anular:['pedidos'],
- editarcli:['clientes'],fichas:['vercostos','fin'],vercostos:['fin']});
+ editarcli:['clientes'],fichas:['vercostos','fin'],vercostos:['fin'],gastos:['fin']});
 
 export function rolePermissions(role){
  if(role==='owner')return [...ACCESS_KEYS];

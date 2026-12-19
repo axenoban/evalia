@@ -259,8 +259,9 @@ test('prueba de base del paquete y guía de publicación',()=>{
  assert.match(t,/reintento con otro medio rechazado/);
  assert.match(t,/el administrador no ve costos/);
  const perms=read('supabase/tests/090_e1_rpc_permissions.sql');
- assert.match(perms,/select plan\(278\);/);
- assert.match(perms,/p.prosecdef\),72,'Inventario de SECURITY DEFINER'/);
+ // Corte y socios (19-12-2026) suma 10 funciones revisadas: 278→318 y 72→82.
+ assert.match(perms,/select plan\(318\);/);
+ assert.match(perms,/p.prosecdef\),82,'Inventario de SECURITY DEFINER'/);
  assert.ok(workspaceSource().includes("function StockArrival("));
  // Prueba del flujo diario en QA antes de publicar: nunca deja datos (termina con error intencional y rollback).
  const qa=read('scripts/qa-flujo-diario.sql');

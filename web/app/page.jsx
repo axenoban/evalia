@@ -501,7 +501,7 @@ function EvaliaWorkspace(){
       activeTab==='orders'?<Orders data={data} focusOrder={focusOrder} onClearFocus={()=>setFocusOrder(null)} onRepeat={repeatOrder} onReport={report} onComplete={complete} onQuick={checkoutFast} onIssueLink={issueLink} onRevokeLink={revokeLink} onConvertLegacy={convert} onUpdateFulfillment={updateFulfillment} onPrint={printSelected} onPrintLabels={printLabels} onEdit={editOrder} onArchiveOrder={archiveSelectedOrder} onArchiveCompleted={archiveCompleted} onPreparation={changePreparation} onReviewPayments={can('pagos')?()=>navigate('payments'):null} busy={busy} can={can}/>:  
       activeTab==='payments'?<PaymentReview data={data} onReview={approve} onSaveQr={saveQr} busy={busy} canReview={can('aprobar')} canManageQr={owner}/>: 
       activeTab==='stats'?<OwnerStats canSeeCosts={can('vercostos')}/>:
-      activeTab==='finance'?<FinancePanel data={data}/>:
+      activeTab==='finance'?<FinancePanel data={data} can={can} owner={owner}/>:
       activeTab==='security'?<AdminAccounts/>:
       <ClientPanel key={'customers-'+(seedFor('customers')?.n??0)} initialSearch={seedFor('customers')?.text} data={data} onCreate={addClient} onUpdate={saveCustomerEdit} busy={busy} canEdit={can('editarcli')} onOpenOrder={viewOrder}/>}
    </main>

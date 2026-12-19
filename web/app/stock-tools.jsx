@@ -57,7 +57,8 @@ export function StockArrival({data,onSave,onRegisterModel,busy}){
  }
  return <section className="surface pad ev-stock-tool" aria-label="Cargar llegada">
   <header className="ev-stock-tool-head"><div><h2><span className="ev-head-icon" aria-hidden="true"><UiIcon name="arrival"/></span> Cargar llegada</h2>
-   <p className="small-note">Escribe lo que llegó de cada modelo (docenas y, si hay, prendas sueltas). Revisa los totales por talla contra la nota del proveedor y guarda todo junto.</p></div>
+   <p className="small-note">Escribe lo que llegó de cada modelo (docenas y, si hay, prendas sueltas). Revisa los totales por talla contra la nota del proveedor y guarda todo junto.</p>
+   <p className="small-note">Cada día con llegada abre un corte nuevo en Finanzas (varias cargas del mismo día van al mismo corte). El costo de estas prendas queda fijo con las fichas de su talla de hoy.</p></div>
    {onRegisterModel&&<button type="button" className="button button-outline" disabled={busy} onClick={onRegisterModel}>＋ Modelo nuevo</button>}
   </header>
   <Filters sizes={sizes} size={size} setSize={setSize} search={search} setSearch={setSearch} label="Buscar modelo de la llegada"/>
@@ -88,7 +89,7 @@ export function StockArrival({data,onSave,onRegisterModel,busy}){
  </section>;
 }
 
-export function StockCount({data,onSave,busy}){
+export function StockCount({data,onSave,onDayClose,busy}){
  const {ask}=useConfirmation();
  const [includeEmpty,setIncludeEmpty]=useState(false),[counts,setCounts]=useState({}),[search,setSearch]=useState(''),[size,setSize]=useState('all'),[error,setError]=useState(''),[hint,setHint]=useState('');
  const requestIds=useRef(new Map());
@@ -107,7 +108,7 @@ export function StockCount({data,onSave,busy}){
    confirmLabel:'Guardar conteo'}))return;
   const items=batchItems(plan.lines,'set_available',requestIds.current,uuid);
   const ok=await onSave({items,success:'Conteo guardado: '+plan.sold+' prendas vendidas ('+formatBs(plan.value)+').'});
-  if(ok){requestIds.current.clear();setCounts({});setHint('Conteo registrado. Las ventas físicas aparecen en el Resumen del día y en Estadísticas.');}
+  if(ok){requestIds.current.clear();setCounts({});setHint(onDayClose?'Conteo registrado. Ahora anota el dinero cobrado en «Cierre del día».':'Conteo registrado. Las ventas físicas aparecen en el Resumen del día y en Estadísticas.');}
  }
  return <section className="surface pad ev-stock-tool" aria-label="Conteo de feria">
   <header className="ev-stock-tool-head"><div><h2><span className="ev-head-icon" aria-hidden="true"><UiIcon name="count"/></span> Conteo de feria</h2>
@@ -131,13 +132,13 @@ export function StockCount({data,onSave,busy}){
    {plan.restocked>0&&<div><span>Repuestas</span><strong>{plan.restocked} prendas</strong></div>}
    <div><span>Modelos con cambios</span><strong>{plan.lines.length}</strong></div>
   </div>
-  {hint&&<p className="small-note" role="status">{hint}</p>}
+  {hint&&<p className="small-note" role="status">{hint}{onDayClose&&hint.startsWith('Conteo registrado')&&<> <button type="button" className="ev-section-link" onClick={onDayClose}>Ir al cierre del día</button></>}</p>}
   {/* UX-3 (U4): vendidas y «Guardar conteo» quedan fijos abajo al desplazar la página. */}
   <div className="ev-sticky-actions" aria-label="Total y guardado del conteo">
    {error&&<p className="form-error" role="alert">{error}</p>}
    <div className="ev-sticky-summary"><span>Vendidas</span><strong>{plan.sold} prendas</strong><small>{formatBs(plan.value)} estimado</small></div>
    <button type="button" className="button button-primary" disabled={busy||!plan.lines.length} onClick={save}>{busy?'Guardando…':'Guardar conteo'}</button>
   </div>
-  <Notice>El estimado usa el precio de lista por docena; los descuentos de feria no se registran aquí.</Notice>
+  <Notice>El estimado usa el precio de lista por docena. El dinero cobrado (con descuentos) se anota en «Cierre del día».</Notice>
  </section>;
 }

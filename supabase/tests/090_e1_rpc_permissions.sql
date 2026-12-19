@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
-select plan(278);
+select plan(318);
 -- Inventario cerrado: toda ampliación exige revisión explícita.
 create temporary table e1_expected(sig text primary key, authenticated boolean, service boolean);
 insert into e1_expected values
@@ -85,8 +85,20 @@ insert into e1_expected values
  ('public.set_evalia_member_access(uuid,text[])',true,false),
  ('public.get_evalia_cost_overview()',true,false),
  ('public.save_evalia_size_cost_sheet(text,jsonb,integer,uuid)',true,false),
- ('public.record_evalia_fabric_price(jsonb,uuid)',true,false);
-select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef),72,'Inventario de SECURITY DEFINER');
+ ('public.record_evalia_fabric_price(jsonb,uuid)',true,false),
+ -- Corte y socios (19-12-2026): cortes exigen vercostos; cierre del día, conteo; gastos, gastos; cerrar cortes, anular
+ -- gastos, el mes, el pago a socios y sus nombres, propietario. El cuerpo de cada función lo verifica.
+ ('public.get_evalia_cuts()',true,false),
+ ('public.close_evalia_cut(date,uuid)',true,false),
+ ('public.get_evalia_day_close()',true,false),
+ ('public.save_evalia_day_close(date,bigint,bigint,uuid)',true,false),
+ ('public.list_evalia_expenses(date)',true,false),
+ ('public.record_evalia_expense(jsonb,uuid)',true,false),
+ ('public.void_evalia_expense(uuid,text)',true,false),
+ ('public.get_evalia_period_result(date)',true,false),
+ ('public.close_evalia_period(date,bigint,bigint,uuid)',true,false),
+ ('public.set_evalia_partner_names(text[])',true,false);
+select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef),82,'Inventario de SECURITY DEFINER');
 select is((select count(*)::integer from e1_expected e where to_regprocedure(e.sig) is null),0,'Todas las firmas existen');
 select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef and not coalesce(p.proconfig @> array['search_path=""'],false)),0,'Todas tienen search_path vacío');
 select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace cross join lateral aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a where n.nspname='public' and p.prosecdef and a.grantee=0 and a.privilege_type='EXECUTE'),0,'Ninguna concede EXECUTE a PUBLIC');
@@ -154,6 +166,16 @@ select throws_ok('select public.set_evalia_member_access(null::uuid,null::text[]
 select throws_ok('select public.get_evalia_cost_overview()','42501',null,'Sin perfil: get_evalia_cost_overview denegada');
 select throws_ok('select public.save_evalia_size_cost_sheet(null::text,null::jsonb,null::integer,null::uuid)','42501',null,'Sin perfil: save_evalia_size_cost_sheet denegada');
 select throws_ok('select public.record_evalia_fabric_price(null::jsonb,null::uuid)','42501',null,'Sin perfil: record_evalia_fabric_price denegada');
+select throws_ok('select public.get_evalia_cuts()','42501',null,'Sin perfil: get_evalia_cuts denegada');
+select throws_ok('select public.close_evalia_cut(null::date,null::uuid)','42501',null,'Sin perfil: close_evalia_cut denegada');
+select throws_ok('select public.get_evalia_day_close()','42501',null,'Sin perfil: get_evalia_day_close denegada');
+select throws_ok('select public.save_evalia_day_close(null::date,null::bigint,null::bigint,null::uuid)','42501',null,'Sin perfil: save_evalia_day_close denegada');
+select throws_ok('select public.list_evalia_expenses(null::date)','42501',null,'Sin perfil: list_evalia_expenses denegada');
+select throws_ok('select public.record_evalia_expense(null::jsonb,null::uuid)','42501',null,'Sin perfil: record_evalia_expense denegada');
+select throws_ok('select public.void_evalia_expense(null::uuid,null::text)','42501',null,'Sin perfil: void_evalia_expense denegada');
+select throws_ok('select public.get_evalia_period_result(null::date)','42501',null,'Sin perfil: get_evalia_period_result denegada');
+select throws_ok('select public.close_evalia_period(null::date,null::bigint,null::bigint,null::uuid)','42501',null,'Sin perfil: close_evalia_period denegada');
+select throws_ok('select public.set_evalia_partner_names(null::text[])','42501',null,'Sin perfil: set_evalia_partner_names denegada');
 -- list_evalia_admins: pruebas de rol operador existentes y refuerzo MFA pendiente.
 -- set_evalia_operator_active: pruebas de rol operador existentes y refuerzo MFA pendiente.
 -- update_evalia_qr: pruebas de rol operador existentes y refuerzo MFA pendiente.

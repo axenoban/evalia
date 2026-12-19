@@ -12,15 +12,15 @@ Rama: `claude/epic-cerf-0tu9dr`. Publicado `6323b4b` en `dev/evalia-core` y `mai
 |---|---|
 | Quién ve Finanzas | El propietario, y quien él habilite. |
 | Accesos | El propietario define y cambia qué ve y qué hace cada usuario. |
-| Cierre de feria | El cierre «a ciegas» se descartó. El cierre de feria y los gastos pertenecen a **Caja**. **Cambio del 19-12-2026:** el propietario quiere que el primer cierre empiece el 19-12-2026 (día de feria) y que los cierres se cuenten **por llegada de mercadería**, hasta que se venda cierto porcentaje o se agote. Se diseña en el bloque «Corte y socios». |
+| Cierre de feria | El cierre «a ciegas» se descartó. El cierre de feria y los gastos pertenecen a **Caja**. **Cambio del 19-12-2026:** el propietario quiere que el primer cierre empiece el 19-12-2026 (día de feria) y que los cierres se cuenten **por llegada de mercadería**, hasta que se venda cierto porcentaje o se agote. Se diseña en el bloque «Corte y socios» ([doc 80](80_CORTE_Y_SOCIOS_DIC_2026.md)). |
 | Margen | Margen bruto = ganancia ÷ **precio de venta** (definición financiera estándar). Multiplicar el costo por 1,35 es un **recargo** del 35 % sobre el costo, que equivale a un margen de 25,9 % sobre la venta. Ver 3.2. |
 | Costos | Se calculan completos y se guardan con historial, para actualizarlos cuando cambien los precios. |
 | Tela | Se compra por metros. Los rollos traen menos de lo que dice la etiqueta: se registra una pérdida promedio por rollo, o lo medido. |
 | Ficha | Una por talla (M, XL, 2XL…). Vale para todos los modelos de esa talla. |
-| Gastos compartidos | 50 % Evalia y 25 % para cada propietario. Llega con Caja. |
-| Pago a socios | Mensual: 40 % de la utilidad neta (50 % cuando la reserva cubra 2 meses). Empieza después del primer mes de Caja. Cómo se une con los cierres por llegada se define en «Corte y socios». |
+| Gastos compartidos | 50 % Evalia y 25 % para cada propietario. Implementado en «Corte y socios» (doc 80). |
+| Pago a socios | Mensual: 40 % de la utilidad neta (50 % cuando la reserva cubra 2 meses). Empieza después del primer mes de Caja. Implementado en «Corte y socios» (doc 80). |
 
-En este bloque solo se implementan **Accesos** y **Costos por talla**. Caja y Reparto aparecen en Finanzas como pestañas deshabilitadas con su fecha. Todavía no tienen datos ni funciones.
+En este bloque solo se implementan **Accesos** y **Costos por talla**. Caja y Reparto aparecían en Finanzas como pestañas deshabilitadas. **Actualización 19-12-2026:** las reemplazan las pestañas «Cortes», «Gastos» y «Mes y socios», y el «Cierre del día» en Productos ([doc 80](80_CORTE_Y_SOCIOS_DIC_2026.md)).
 
 ## 2. Accesos por usuario
 
@@ -265,7 +265,7 @@ docena = 12 × prenda
 
 - **Clave nueva `editarcli`.** Editar clientes y enlaces privados era parte de «administrador». Ahora se puede dar o quitar por separado.
 - **«Aprobar pagos» se llama «Aprobar pagos y entregas».** Cubre cobro rápido, entregas y completar, que antes eran del administrador.
-- **Cierre de feria y gastos** no tienen clave todavía. Llegan con Caja.
+- **Cierre de feria y gastos** no tenían clave en este bloque. Desde «Corte y socios» el cierre del día usa `conteo` y los gastos la clave nueva `gastos` (doc 80).
 - **Corrección incluida:** el vendedor recibía un error al informar un pago eligiendo el medio. Ahora sigue la misma regla que el aviso sin medio (`pedidos`).
 
 ## 7. Preguntas abiertas del propietario

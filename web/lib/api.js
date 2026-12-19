@@ -385,6 +385,24 @@ export async function recordFabricPrice(entry,requestId){
  if(error)throw rpcError(error,'No se pudo guardar el precio de la tela.');
  return data;
 }
+// Corte y socios (19-12-2026). El servidor calcula todo; aquí solo se llama y se informa el error con su código.
+async function financeRpc(name,args,action){
+ const {data,error}=await client().rpc(name,args);
+ if(error)throw rpcError(error,action);
+ return data;
+}
+export const loadCuts=()=>financeRpc('get_evalia_cuts',{},'No se pudieron consultar los cortes.');
+export const closeCut=(cutDate,requestId)=>financeRpc('close_evalia_cut',{p_cut_date:cutDate,p_request_id:requestId},'No se pudo cerrar el corte.');
+export const loadDayClose=()=>financeRpc('get_evalia_day_close',{},'No se pudo consultar el cierre del día.');
+export const saveDayClose=({fairDate,totalCents,qrCents,requestId})=>financeRpc('save_evalia_day_close',
+ {p_fair_date:fairDate,p_total_cents:totalCents,p_qr_cents:qrCents,p_request_id:requestId},'No se pudo guardar el cierre del día.');
+export const listExpenses=(periodStart=null)=>financeRpc('list_evalia_expenses',periodStart?{p_period_start:periodStart}:{},'No se pudieron consultar los gastos.');
+export const recordExpense=(entry,requestId)=>financeRpc('record_evalia_expense',{p_entry:entry,p_request_id:requestId},'No se pudo guardar el gasto.');
+export const voidExpense=(id,reason)=>financeRpc('void_evalia_expense',{p_id:id,p_reason:reason},'No se pudo anular el gasto.');
+export const loadPeriodResult=(periodStart=null)=>financeRpc('get_evalia_period_result',periodStart?{p_period_start:periodStart}:{},'No se pudo consultar el resultado del mes.');
+export const closePeriod=({periodStart,cashCents,reserveCents,requestId})=>financeRpc('close_evalia_period',
+ {p_period_start:periodStart,p_cash_cents:cashCents,p_reserve_cents:reserveCents,p_request_id:requestId},'No se pudo cerrar el periodo.');
+export const setPartnerNames=names=>financeRpc('set_evalia_partner_names',{p_names:names},'No se pudieron guardar los nombres.');
 export async function exportOwnerOrders(lower,upper){
   return unwrap(await client().rpc('evalia_excel_report',{p_from:lower,p_to:upper}),'Exportación');
 }

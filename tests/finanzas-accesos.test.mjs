@@ -11,6 +11,8 @@ import {COST_TARGET_MARGIN,dozenCostCents,fabricPrice,hundredthsText,marginPerce
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const accessSql=read('supabase/migrations/20261219120000_accesos_por_usuario.sql');
 const costSql=read('supabase/migrations/20261219121000_costos_por_talla.sql');
+// Corte y socios (19-12-2026) redefine las plantillas con la acción nueva «gastos»: es la definición vigente.
+const cutsSql=read('supabase/migrations/20261219130000_corte_y_socios.sql');
 const sqlArray=(sql,role)=>{
  const m=sql.match(new RegExp("when '"+role+"' then array\\[([^\\]]+)\\]::text\\[\\]"));
  assert.ok(m,'plantilla '+role);
@@ -18,17 +20,22 @@ const sqlArray=(sql,role)=>{
 };
 
 test('accesos: claves y plantillas idénticas al servidor; sin personalizar cada rol conserva lo de antes',()=>{
- assert.deepEqual(sqlArray(accessSql,'owner'),[...ACCESS_KEYS]);
- assert.deepEqual(sqlArray(accessSql,'operator'),[...ACCESS_TEMPLATES.operator]);
- assert.deepEqual(sqlArray(accessSql,'seller'),[...ACCESS_TEMPLATES.seller]);
+ assert.deepEqual(sqlArray(cutsSql,'owner'),[...ACCESS_KEYS]);
+ assert.deepEqual(sqlArray(cutsSql,'operator'),[...ACCESS_TEMPLATES.operator]);
+ assert.deepEqual(sqlArray(cutsSql,'seller'),[...ACCESS_TEMPLATES.seller]);
+ // La migración anterior queda como estaba: lo mismo sin «gastos», y las plantillas de operador y vendedor no cambian.
+ assert.deepEqual(sqlArray(accessSql,'owner'),ACCESS_KEYS.filter(key=>key!=='gastos'));
+ assert.deepEqual(sqlArray(accessSql,'operator'),sqlArray(cutsSql,'operator'));
+ assert.deepEqual(sqlArray(accessSql,'seller'),sqlArray(cutsSql,'seller'));
  assert.deepEqual(rolePermissions('owner'),[...ACCESS_KEYS]);
  assert.deepEqual(rolePermissions('nadie'),[]);
  // Administrador: todo lo operativo, sin Estadísticas, Finanzas ni costos. Vendedor: sin acciones administrativas.
- for(const key of ['stats','fin','vercostos','fichas'])assert.ok(!ACCESS_TEMPLATES.operator.includes(key),key);
+ for(const key of ['stats','fin','vercostos','fichas','gastos'])assert.ok(!ACCESS_TEMPLATES.operator.includes(key),key);
  assert.deepEqual(ACCESS_TEMPLATES.seller.filter(key=>!ACCESS_SECTIONS.some(([s])=>s===key)),[]);
  assert.deepEqual(TEMPLATE_NAMES,{operator:'Administrador',seller:'Vendedor'});
  // La columna rechaza claves desconocidas.
  assert.match(accessSql,/permissions <@ array\['resumen','productos','nuevo','pedidos','pagos','clientes','stats','fin',\n   'conteo','aprobar','anular','editarcli','editarprod','vercostos','fichas'\]::text\[\]/);
+ assert.match(cutsSql,/permissions <@ array\['resumen','productos','nuevo','pedidos','pagos','clientes','stats','fin',\n   'conteo','aprobar','anular','editarcli','editarprod','vercostos','fichas','gastos'\]::text\[\]/);
 });
 
 test('accesos: cada acción incluye su sección, igual que normalize_permissions del servidor',()=>{
@@ -37,6 +44,9 @@ test('accesos: cada acción incluye su sección, igual que normalize_permissions
  assert.deepEqual(normalizePermissions(['conteo','editarcli']),['productos','clientes','conteo','editarcli']);
  assert.deepEqual(normalizePermissions(['anular','desconocida',null]),['pedidos','anular']);
  assert.deepEqual(normalizePermissions(null),[]);
+ // «Registrar gastos» incluye Finanzas, pero no ver costos.
+ assert.deepEqual(normalizePermissions(['gastos']),['fin','gastos']);
+ assert.ok(cutsSql.includes("union select 'fin' from s where k in ('vercostos','fichas','gastos')"));
  // Mismas implicaciones en SQL.
  for(const line of ["union select 'productos' from s where k in ('conteo','editarprod')","union select 'pedidos' from s where k in ('aprobar','anular')",
   "union select 'pagos' from s where k='aprobar'","union select 'clientes' from s where k='editarcli'","union select 'vercostos' from s where k='fichas'",
@@ -186,8 +196,10 @@ test('Finanzas: una ficha por talla con versión, historial y sin cambios perdid
  assert.match(ui,/'40001'/);
  // Sin «Editar fichas» la ficha se ve pero no se guarda.
  assert.match(ui,/can_edit/);
- // Caja y reparto quedan visibles pero deshabilitados hasta su fase.
- assert.match(ui,/Caja/);assert.match(ui,/Reparto a socios/);
+ // Corte y socios reemplaza las pestañas deshabilitadas de Caja y Reparto: cada pestaña según su acceso.
+ assert.doesNotMatch(ui,/Caja <small>|Reparto a socios <small>/);
+ for(const label of ['Costos por talla','Precio de la tela','Cortes','Gastos','Mes y socios'])assert.ok(ui.includes("'"+label+"'"),label);
+ assert.match(ui,/id==='expenses'\?can\('gastos'\):id==='month'\?owner:can\('vercostos'\)/);
  // El costo por modelo se calcula en el servidor desde la talla; ya no se escribe en Cargar llegada.
  assert.match(costSql,/create or replace function evalia_security\.sync_size_model_costs\(p_size text, p_actor uuid\) returns integer/);
  assert.doesNotMatch(read('web/app/stock-tools.jsx'),/setModelCosts|loadModelCosts/);

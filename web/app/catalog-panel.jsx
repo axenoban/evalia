@@ -14,6 +14,7 @@ import {UiIcon} from './brand.jsx';
 import {SheetDialog} from './sheet-dialog.jsx';
 import {RenameModels} from './catalog-rename.jsx';
 import {StockArrival,StockCount} from './stock-tools.jsx';
+import DayClose from './day-close.jsx';
 
 // UX-3 (U3, 19-12-2026): el ajuste se hace en la hoja reutilizable, no dentro de la tarjeta (en PC estiraba toda la
 // fila de la cuadrícula). Mismas operaciones, cálculo y confirmaciones; al guardar con éxito la hoja se cierra.
@@ -128,7 +129,8 @@ function ModelEditor({model,models,colors,onSave,busy}){
  return <ModelForm model={model} models={models} colors={colors} onCreate={onSave} busy={busy}/>;
 }
 // Accesos por usuario: canEdit = «Editar productos y stock» (registrar, editar, llegada, colores, fotos y ajustes);
-// canCount = «Registrar conteo de stock» (Conteo de feria y «Registrar disponibles»). Sin ninguno, el catálogo es de consulta.
+// canCount = «Registrar conteo y cierre del día» (Conteo de feria, «Registrar disponibles» y Cierre del día). Sin ninguno,
+// el catálogo es de consulta.
 function Catalog({data,onSaveColor,onCreateModel,onAdjust,onAdjustBatch,onUpdateModel,onArchive,onCleanup,onReactivate,onOptimizePhotos,busy,canEdit=true,canCount=true,initialSearch='',initialArchived=false}){
  const {ask}=useConfirmation();
  const [view,setView]=useState('list'),[search,setSearch]=useState(initialSearch||''),[size,setSize]=useState('all'),[availability,setAvailability]=useState('all'),[archived,setArchived]=useState(Boolean(initialArchived)),[editing,setEditing]=useState(null),[section,setSection]=useState(''),[seed,setSeed]=useState(null);
@@ -153,10 +155,11 @@ function Catalog({data,onSaveColor,onCreateModel,onAdjust,onAdjustBatch,onUpdate
  function register(model=null){setSeed(model);setView('new');close();}
  const selectedModel=data.models.find(m=>m.id===editing);
  return <>
-  <SectionHead eyebrow="CATÁLOGO E INVENTARIO" title={view==='new'?'Registrar producto':view==='edit'?'Editar producto':view==='colors'?'Colores':view==='arrival'?'Cargar llegada':view==='count'?'Conteo de feria':'Productos'}
-   actions={<div className="ev-catalog-actions">{view==='list'&&onAdjustBatch&&<>{canEdit&&<button type="button" className="button button-outline" disabled={busy} onClick={()=>{close();setView('arrival');}}><UiIcon name="arrival"/>Cargar llegada</button>}{(canEdit||canCount)&&<button type="button" className="button button-outline" disabled={busy} onClick={()=>{close();setView('count');}}><UiIcon name="count"/>Conteo de feria</button>}</>}{(canEdit||view!=='list')&&<button type="button" className="button button-outline" disabled={busy} onClick={()=>{close();setSeed(null);setView(view==='list'?'colors':'list');}}>{view==='list'?'Paleta de colores':'← Volver al catálogo'}</button>}{view==='list'&&canEdit&&<button className="button button-primary" disabled={busy} onClick={()=>register()}>＋ Registrar producto</button>}</div>}/>
+  <SectionHead eyebrow="CATÁLOGO E INVENTARIO" title={view==='new'?'Registrar producto':view==='edit'?'Editar producto':view==='colors'?'Colores':view==='arrival'?'Cargar llegada':view==='count'?'Conteo de feria':view==='close'?'Cierre del día':'Productos'}
+   actions={<div className="ev-catalog-actions">{view==='list'&&onAdjustBatch&&<>{canEdit&&<button type="button" className="button button-outline" disabled={busy} onClick={()=>{close();setView('arrival');}}><UiIcon name="arrival"/>Cargar llegada</button>}{(canEdit||canCount)&&<button type="button" className="button button-outline" disabled={busy} onClick={()=>{close();setView('count');}}><UiIcon name="count"/>Conteo de feria</button>}{canCount&&<button type="button" className="button button-outline" disabled={busy} onClick={()=>{close();setView('close');}}><UiIcon name="receipt"/>Cierre del día</button>}</>}{(canEdit||view!=='list')&&<button type="button" className="button button-outline" disabled={busy} onClick={()=>{close();setSeed(null);setView(view==='list'?'colors':'list');}}>{view==='list'?'Paleta de colores':'← Volver al catálogo'}</button>}{view==='list'&&canEdit&&<button className="button button-primary" disabled={busy} onClick={()=>register()}>＋ Registrar producto</button>}</div>}/>
   {view==='arrival'?<StockArrival data={data} onSave={onAdjustBatch} onRegisterModel={()=>register()} busy={busy}/>:
-   view==='count'?<StockCount data={data} onSave={onAdjustBatch} busy={busy}/>:
+   view==='count'?<StockCount data={data} onSave={onAdjustBatch} onDayClose={canCount?()=>{close();setView('close');window.scrollTo?.(0,0);}:null} busy={busy}/>:
+   view==='close'?<DayClose onCount={()=>{close();setView('count');window.scrollTo?.(0,0);}}/>:
    view==='colors'?<ColorLibrary colors={data.colors} onSave={onSaveColor} busy={busy}/>:view==='new'||view==='edit'?<div className="two-columns catalog-forms ev-product-registration">
    <section className="surface pad ev-register-main">
     {view==='edit'&&selectedModel?<ModelEditor key={selectedModel.id+'-'+selectedModel.updated_at} model={selectedModel} models={data.models} colors={data.colors} onSave={async params=>{const ok=await onUpdateModel(params);if(ok){setView('list');close();}return ok;}} busy={busy}/>:<ModelForm key={seed?.id??'new'} seed={seed} models={data.models} colors={data.colors} onCreate={async params=>{const ok=await onCreateModel(params);if(ok){setView('list');setSeed(null);reset();}return ok;}} busy={busy}/>}

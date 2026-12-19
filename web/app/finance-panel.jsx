@@ -2,18 +2,20 @@
 // Finanzas (19-12-2026, maquetas aprobadas por el propietario). Costos por talla: una ficha por talla vale para todos sus
 // modelos; la tela se paga por metro útil (lo pagado ÷ metros que sí se usan). El servidor calcula y guarda el costo en
 // centavos con una sola división; aquí se muestra la misma cuenta mientras se escribe (lib/cost-sheet.js).
-// Leer exige «Ver costos y margen»; guardar fichas y precios, «Editar fichas y compras de tela». Caja y reparto a socios
-// llegan desde el 1-ene-2027.
+// Pestañas por acceso: Costos, Tela y Cortes con «Ver costos y margen» (guardar fichas y precios, «Editar fichas y compras
+// de tela»); Gastos con «Registrar gastos»; Mes y socios solo el propietario («Corte y socios», 19-12-2026).
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {allowAll} from '../lib/access.js';
 import {loadCostOverview,recordFabricPrice,saveSizeCostSheet} from '../lib/api.js';
-import {COST_TARGET_MARGIN,ITEM_PER,MAX_SHEET_ITEMS,dozenCostCents,draftFromSheet,fabricPrice,hundredthsText,marginPercent,metersToCm,parseCount,parseHundredths,sheetFromDraft,sheetPayload,sizeCatalog,targetPriceCents,unitBreakdown} from '../lib/cost-sheet.js';
+import {ITEM_PER,MAX_SHEET_ITEMS,dozenCostCents,draftFromSheet,fabricPrice,hundredthsText,marginPercent,metersToCm,parseCount,parseHundredths,sheetFromDraft,sheetPayload,sizeCatalog,targetPriceCents,unitBreakdown} from '../lib/cost-sheet.js';
 import {centsFromBs,formatBs} from '../lib/domain.js';
 import {useConfirmation} from './confirmation-dialog.jsx';
 import {UiIcon} from './brand.jsx';
+import FinanceCuts from './finance-cuts.jsx';
+import {FinanceExpenses,FinanceMonth} from './finance-month.jsx';
+import {META,MarginBar,MarginStatus,pct} from './finance-parts.jsx';
 import {Empty,Notice,SectionHead,displayDate,uuid} from './ui-common.jsx';
 
-const META=COST_TARGET_MARGIN;
-const pct=v=>v===null||v===undefined||!Number.isFinite(v)?'—':v.toFixed(1).replace('.',',')+' %';
 // Montos solo para explicar la cuenta (centavos con decimales): se redondean al centavo para mostrarlos.
 const bsApprox=cents=>formatBs(BigInt(Math.round(cents)));
 const priceCentsOf=price=>{try{return price===null||price===undefined?null:centsFromBs(String(price));}catch{return null;}};
@@ -21,35 +23,31 @@ const unitsText=n=>Number.isInteger(n)?String(n):n.toFixed(1).replace('.',',');
 const metersText=value=>{const cm=metersToCm(value);return cm===null?'—':hundredthsText(cm)+' m';};
 const NEW_SHEET_ITEMS=[{name:'Costura',amount:'',per:'prenda'},{name:'Brillo',amount:'',per:'prenda'}];
 
-function MarginBar({margin}){
- const width=v=>Math.max(0,Math.min(100,v/50*100));
- return <div className="ev-fin-bar" role="img" aria-label={'Margen '+pct(margin)+', meta '+META+' %'}>
-  <i className={margin<META?'is-low':''} style={{width:width(margin)+'%'}}/><s style={{left:width(META)+'%'}}/>
- </div>;
-}
-function MarginStatus({margin}){
- if(margin===null||margin===undefined)return <span className="ev-fin-badge is-none">Sin ficha</span>;
- return margin<META?<span className="ev-fin-badge is-low">▼ Bajo la meta</span>:<span className="ev-fin-badge is-ok">✓ En la meta</span>;
-}
-function FinanceTabs({tab,onTab}){
+const TABS=[
+ ['costs','Costos por talla','Una ficha por talla: vale para todos los modelos de esa talla.'],
+ ['fabric','Precio de la tela','El precio por metro útil descuenta lo que se pierde de cada rollo.'],
+ ['cuts','Cortes','Cada llegada de mercadería es un corte: cuánto se vendió, a qué costo y cuánto dejó.'],
+ ['expenses','Gastos','Lo que gasta el negocio fuera de la producción: se resta de la utilidad del mes.'],
+ ['month','Mes y socios','Lo cobrado en el mes menos costos y gastos, y lo que toca a cada socio.'],
+];
+function FinanceTabs({tabs,tab,onTab}){
  return <nav className="ev-fin-tabs" aria-label="Secciones de Finanzas">
-  <button type="button" className={'pill'+(tab==='costs'?' active':'')} aria-current={tab==='costs'?'page':undefined} onClick={()=>onTab('costs')}>Costos por talla</button>
-  <button type="button" className={'pill'+(tab==='fabric'?' active':'')} aria-current={tab==='fabric'?'page':undefined} onClick={()=>onTab('fabric')}>Precio de la tela</button>
-  <button type="button" className="pill" disabled>Caja <small>desde 1-ene</small></button>
-  <button type="button" className="pill" disabled>Reparto a socios <small>después de Caja</small></button>
+  {tabs.map(([id,label])=><button key={id} type="button" className={'pill'+(tab===id?' active':'')} aria-current={tab===id?'page':undefined} onClick={()=>onTab(id)}>{label}</button>)}
  </nav>;
 }
 
-export default function FinancePanel({data}){
- const [tab,setTab]=useState('costs'),[size,setSize]=useState(null);
- const [overview,setOverview]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[message,setMessage]=useState('');
+export default function FinancePanel({data,can=allowAll,owner=false}){
+ const tabs=TABS.filter(([id])=>id==='expenses'?can('gastos'):id==='month'?owner:can('vercostos'));
+ const [chosen,setChosen]=useState(null),[size,setSize]=useState(null);
+ const tab=tabs.some(([id])=>id===chosen)?chosen:tabs[0]?.[0]??null;
+ const needsCosts=tab==='costs'||tab==='fabric';
+ const [overview,setOverview]=useState(null),[error,setError]=useState(''),[message,setMessage]=useState('');
  const reload=useCallback(async()=>{
-  setLoading(true);
   try{setOverview(await loadCostOverview());setError('');}
   catch(e){setError(e.code==='42501'?'Tu cuenta ya no puede ver costos. Pide al propietario que revise tus accesos.':e.message);}
-  finally{setLoading(false);}
  },[]);
- useEffect(()=>{reload();},[reload]);
+ // Los costos se consultan solo al abrir Costos o Tela (una vez; luego se recargan al guardar).
+ useEffect(()=>{if(needsCosts&&!overview)reload();},[needsCosts,overview,reload]);
  const sizes=useMemo(()=>{
   const sheets=new Map((overview?.sheets??[]).map(s=>[s.size_label,s]));
   const rows=sizeCatalog(data.models).map(row=>({...row,sheet:sheets.get(row.size)??null}));
@@ -57,20 +55,24 @@ export default function FinancePanel({data}){
   return rows;
  },[data.models,overview]);
  const canEdit=Boolean(overview?.can_edit);
- const go=next=>{setTab(next);setSize(null);setMessage('');window.scrollTo?.(0,0);};
+ const go=next=>{setChosen(next);setSize(null);setMessage('');window.scrollTo?.(0,0);};
  async function saved(text){setMessage(text);setSize(null);await reload();}
- const selected=size?sizes.find(r=>r.size===size):null;
+ const selected=size&&needsCosts?sizes.find(r=>r.size===size):null;
  if(selected&&overview)return <SheetEditor key={selected.size+':'+(selected.sheet?.version??0)} row={selected} overview={overview} canEdit={canEdit}
   onBack={()=>{setSize(null);window.scrollTo?.(0,0);}} onSaved={saved} onConflict={reload}/>;
+ const current=TABS.find(([id])=>id===tab);
  return <div className="ev-finance">
-  <SectionHead eyebrow="FINANZAS" title={tab==='costs'?'Costos por talla':'Precio de la tela'}
-   description={tab==='costs'?'Una ficha por talla: vale para todos los modelos de esa talla.':'El precio por metro útil descuenta lo que se pierde de cada rollo.'}/>
-  <FinanceTabs tab={tab} onTab={go}/>
+  <SectionHead eyebrow="FINANZAS" title={current?.[1]??'Finanzas'} description={current?.[2]}/>
+  {tabs.length>1&&<FinanceTabs tabs={tabs} tab={tab} onTab={go}/>}
+  {!tab&&<Notice>Tu cuenta no tiene secciones de Finanzas. Pide al propietario que revise tus accesos.</Notice>}
   {message&&<Notice onClose={()=>setMessage('')}>{message}</Notice>}
-  {error&&<Notice type="error">{error} <button type="button" className="button button-outline" onClick={reload}>Reintentar</button></Notice>}
-  {!overview?(loading&&!error?<div className="ev-skeleton-list" role="status" aria-label="Cargando costos"><span/><span/><span/></div>:null):
+  {needsCosts&&error&&<Notice type="error">{error} <button type="button" className="button button-outline" onClick={reload}>Reintentar</button></Notice>}
+  {needsCosts&&(!overview?(!error?<div className="ev-skeleton-list" role="status" aria-label="Cargando costos"><span/><span/><span/></div>:null):
    tab==='costs'?<CostList rows={sizes} overview={overview} canEdit={canEdit} onOpen={setSize} onFabric={()=>go('fabric')}/>:
-   <FabricView overview={overview} rows={sizes} canEdit={canEdit} onSaved={async text=>{setMessage(text);await reload();}}/>}
+   <FabricView overview={overview} rows={sizes} canEdit={canEdit} onSaved={async text=>{setMessage(text);await reload();}}/>)}
+  {tab==='cuts'&&<FinanceCuts onCosts={()=>go('costs')}/>}
+  {tab==='expenses'&&<FinanceExpenses owner={owner}/>}
+  {tab==='month'&&<FinanceMonth onExpenses={can('gastos')?()=>go('expenses'):null}/>}
  </div>;
 }
 
