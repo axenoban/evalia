@@ -33,7 +33,11 @@ test('E3 solo propietario: servidor, menú y ruta; lectura sin escrituras',()=>{
  assert.match(sql,/o\.status in \('active','completed'\)/);
  assert.match(sql,/p\.status='approved' and p\.approved_at>=p_from/);
  const page=workspaceSource();
- assert.match(page,/tab==='stats'\?\(owner\?<OwnerStats\/>:/);
+ // 19-12-2026: Estadísticas es la sección «stats»: el propietario la tiene siempre y puede habilitarla a otra cuenta;
+ // el servidor pide el mismo permiso (20261219120000_accesos_por_usuario.sql).
+ assert.match(page,/activeTab==='stats'\?<OwnerStats canSeeCosts=\{can\('vercostos'\)\}\/>:/);
+ assert.match(read('web/lib/access.js'),/\['stats','Estadísticas','stats'\]/);
+ assert.match(read('supabase/migrations/20261219120000_accesos_por_usuario.sql'),/'public\.get_evalia_owner_stats\(timestamp with time zone,timestamp with time zone,text\)','public\.is_evalia_owner\(\)','public\.evalia_can\(''stats''\)'/);
  const ui=read('web/app/owner-stats.jsx');
  // Decisión del propietario (28-11-2026): ventas físicas registradas en stock, estimadas a precio lista.
  assert.match(ui,/ventas físicas por la fecha en que se registraron en stock \(monto estimado a precio lista, no cobro verificado\)\. La ganancia se estima con el costo por docena actual de cada modelo\./);

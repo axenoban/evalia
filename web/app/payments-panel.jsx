@@ -52,7 +52,8 @@ function QrAdmin({settings,onSave,busy,canManage=true}){
  </section>;
 }
 const paymentReviewLabels={approve:'Aprobado',observe:'En observación',reject:'Rechazado'};
-function PaymentReview({data,onReview,onSaveQr,busy,canManageQr}){
+// Accesos por usuario: quien ve Pagos sin «Aprobar pagos y entregas» consulta los avisos sin poder decidirlos.
+function PaymentReview({data,onReview,onSaveQr,busy,canReview=true,canManageQr}){
  const {ask}=useConfirmation();
  const [notes,setNotes]=useState({});
  // Aprobar acredita dinero y rechazar cierra el aviso: ambas piden confirmación con contexto.
@@ -98,7 +99,7 @@ function PaymentReview({data,onReview,onSaveQr,busy,canManageQr}){
       try{const url=await getPrivateReceiptUrl(p.receipt_path);window.open(url,'_blank','noopener,noreferrer');}
       catch{setNotes(v=>({...v,[p.id]:'No se pudo abrir el comprobante privado.'}));}
     }}>Ver comprobante privado</button>}
-    {['pending','observed'].includes(p.status)&&<div className="payment-review-actions">
+    {canReview&&['pending','observed'].includes(p.status)&&<div className="payment-review-actions">
       <Field title="Observación (visible al cliente si tiene enlace)">
        <input value={notes[p.id]??''} maxLength={1000} placeholder="Detalle de revisión…"
         onChange={e=>setNotes(prev=>({...prev,[p.id]:e.target.value}))}/></Field>

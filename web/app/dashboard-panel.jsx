@@ -12,6 +12,7 @@ import {Empty,Notice,SectionHead,SummaryCard,displayDate,rup} from './ui-common.
 import {CatalogShare} from './catalog-share.jsx';
 import {DaySummary} from './day-summary.jsx';
 import {StockNow} from './stock-now.jsx';
+import {allowAll} from '../lib/access.js';
 
 // E3-09/10: alertas operativas calculadas en la base (una consulta). Si no hay nada que atender no ocupa espacio.
 // 15-12-2026: franja con contadores que se despliega, para que «Stock ahora» quede a la vista.
@@ -68,7 +69,8 @@ function AlertsPanel({version,setTab,onOpenOrder,canManage}){
   {hint&&<p role="status" className="small-note">{hint}</p>}
  </section>;
 }
-function Dashboard({data,setTab,onStartOrder,onOpenOrder,canManage=true}){
+// Accesos por usuario: cada atajo aparece solo si la persona puede abrir esa sección (pagos, productos, clientes…).
+function Dashboard({data,setTab,onStartOrder,onOpenOrder,can=allowAll}){
  const activeModels=prioritizeModels(data.models,Date.now(),data.stock);
  const totals=inventoryTotals(data.stock);
  const modelsWithStock=countModelsWithStock(activeModels,data.stock);
@@ -89,16 +91,16 @@ function Dashboard({data,setTab,onStartOrder,onOpenOrder,canManage=true}){
   {blocked.length>0&&<Notice type="error">{blocked.length} modelo(s) están en revisión y no admiten nuevos pedidos.</Notice>}
   {/* «Stock ahora» va primero: lo que llegó hoy se puede alistar al instante (el resto está en tienda). */}
   <StockNow models={activeModels} stock={data.stock} hasModels={activeModels.length>0} onOpen={onStartOrder}
-   onManage={canManage?()=>setTab('catalog'):null}/>
-  <div className="ev-dashboard-actions"><button className="button button-primary" onClick={()=>setTab('booking')}>＋ Nuevo pedido</button></div>
-  <AlertsPanel version={data.loadedAt||data.orders.length+':'+data.payments.length} setTab={setTab} onOpenOrder={onOpenOrder} canManage={canManage}/>
-  {canManage&&<DaySummary version={data.loadedAt}/>}
-  <CatalogShare onOpenCustomers={canManage?()=>setTab('customers'):null}/>
+   onManage={can('productos')?()=>setTab('catalog'):null}/>
+  {can('nuevo')&&<div className="ev-dashboard-actions"><button className="button button-primary" onClick={()=>setTab('booking')}>＋ Nuevo pedido</button></div>}
+  <AlertsPanel version={data.loadedAt||data.orders.length+':'+data.payments.length} setTab={setTab} onOpenOrder={onOpenOrder} canManage={can('pagos')}/>
+  {can('pagos')&&<DaySummary version={data.loadedAt}/>}
+  <CatalogShare onOpenCustomers={can('clientes')?()=>setTab('customers'):null}/>
 
   {activeLegacy.length>0&&<div className="legacy-alert" role="status">
     <strong>Compromisos anteriores pendientes: {activeLegacy.length}</strong>
     <span>{rup(totals.reserved)} prendas siguen apartadas por registros antiguos. No se crean más apartados. Consulta esos casos en Pedidos.</span>
-    <button className="button button-outline" onClick={()=>setTab('orders')}>Ver compromisos anteriores</button>
+    {can('pedidos')&&<button className="button button-outline" onClick={()=>setTab('orders')}>Ver compromisos anteriores</button>}
    </div>}
   <div className="ev-support-grid">
    <section className="ev-zone ev-zone-orders" aria-labelledby="ev-orders-heading">
@@ -106,7 +108,7 @@ function Dashboard({data,setTab,onStartOrder,onOpenOrder,canManage=true}){
      <div className="ev-zone-heading"><span className="ev-zone-icon" aria-hidden="true"><UiIcon name="orders"/></span>
       <div><h2 id="ev-orders-heading">Pedidos pendientes</h2></div>
      </div>
-     <button type="button" className="ev-section-link" onClick={()=>setTab('orders')}>Ver pedidos <span aria-hidden="true">→</span></button>
+     {can('pedidos')&&<button type="button" className="ev-section-link" onClick={()=>setTab('orders')}>Ver pedidos <span aria-hidden="true">→</span></button>}
     </header>
     {activeOrders.length?<div className="ev-order-list">
      {activeOrders.slice(0,5).map(o=>{
@@ -127,7 +129,7 @@ function Dashboard({data,setTab,onStartOrder,onOpenOrder,canManage=true}){
      <div className="ev-zone-heading"><span className="ev-zone-icon" aria-hidden="true"><UiIcon name="payments"/></span>
       <div><h2 id="ev-payments-heading">Pagos por verificar</h2></div>
      </div>
-     {canManage&&<button type="button" className="ev-section-link" onClick={()=>setTab('payments')}>Ver pagos <span aria-hidden="true">→</span></button>}
+     {can('pagos')&&<button type="button" className="ev-section-link" onClick={()=>setTab('payments')}>Ver pagos <span aria-hidden="true">→</span></button>}
     </header>
     {pendingPayments.length?<div className="ev-payment-list">
      {pendingPayments.slice(0,4).map(p=>{

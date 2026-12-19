@@ -37,7 +37,10 @@ const icons={
  truck:'M3 6h11v10H3z M14 10h4l3 3v3h-7 M5 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0Z M15 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0Z',
  link:'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1 M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
  inbox:'M4 13l2-8h12l2 8 M4 13v6h16v-6 M4 13h5l1 2h4l1-2h5',
- count:'M5 3h14v18H5z M8 7h8 M8 12h2 M12 12h2 M8 16h2 M12 16h2 M16 12v4'
+ count:'M5 3h14v18H5z M8 7h8 M8 12h2 M12 12h2 M8 16h2 M12 16h2 M16 12v4',
+ // Finanzas y accesos (19-12-2026).
+ finance:'M3 7h15a3 3 0 0 1 3 3v9H3z M3 7l12-4v4 M16 13h2',
+ key:'M14.5 4a5 5 0 1 1-4.6 7H8v3H5v3H3v-5l6.9-6.9A5 5 0 0 1 14.5 4Z M15 8a1 1 0 1 0 2 0 1 1 0 1 0-2 0Z'
 };
 const legacy={'▧':'catalog','▤':'orders','⌑':'pending','▣':'payments','♧':'catalog'};
 export function UiIcon({name,className=''}){

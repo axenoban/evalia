@@ -346,6 +346,45 @@ export async function loadModelCosts(){
 export async function setModelCosts(items){
   return unwrap(await client().rpc('set_evalia_model_costs',{p_items:items.map(i=>({model_id:i.modelId,cost_dozen:i.costDozen}))}),'Guardar costos');
 }
+// Accesos por usuario (19-12-2026). El servidor decide cada acción; esto solo arma el menú y la pantalla del propietario.
+// Conserva el código de PostgreSQL (40001, 22023, 42501…) para que la pantalla explique el rechazo.
+function rpcError(error,action){const failure=new Error(error.message||action);failure.code=error.code;return failure;}
+// Accesos de la sesión. Base sin la migración de accesos: misma plantilla por rol que antes.
+export async function loadMyAccess(){
+ const db=client(),result=await db.rpc('get_evalia_my_access');
+ if(!result.error)return result.data??null;
+ if(!missingFunction(result.error))throw rpcError(result.error,'Accesos');
+ const legacy=await db.rpc('get_evalia_my_role');
+ if(legacy.error)throw rpcError(legacy.error,'Rol');
+ return legacy.data?{role:legacy.data,permissions:null,custom:false}:null;
+}
+export async function listMemberAccess(){
+ const {data,error}=await client().rpc('list_evalia_member_access');
+ if(error)throw rpcError(error,'No se pudieron consultar los accesos.');
+ return data||[];
+}
+// db: cliente efímero de withOwnerReauthentication (contraseña y autenticador recién confirmados).
+export async function setMemberAccess(db,userId,permissions){
+ const {data,error}=await db.rpc('set_evalia_member_access',{p_target:userId,p_permissions:permissions});
+ if(error)throw rpcError(error,'No se pudieron guardar los accesos.');
+ return data;
+}
+// Finanzas · Costos por talla (vercostos para leer; fichas para guardar). El costo siempre lo calcula el servidor.
+export async function loadCostOverview(){
+ const {data,error}=await client().rpc('get_evalia_cost_overview');
+ if(error)throw rpcError(error,'No se pudieron consultar los costos.');
+ return data;
+}
+export async function saveSizeCostSheet({size,sheet,expectedVersion,requestId}){
+ const {data,error}=await client().rpc('save_evalia_size_cost_sheet',{p_size:size,p_sheet:sheet,p_expected_version:expectedVersion,p_request_id:requestId});
+ if(error)throw rpcError(error,'No se pudo guardar la ficha.');
+ return data;
+}
+export async function recordFabricPrice(entry,requestId){
+ const {data,error}=await client().rpc('record_evalia_fabric_price',{p_entry:entry,p_request_id:requestId});
+ if(error)throw rpcError(error,'No se pudo guardar el precio de la tela.');
+ return data;
+}
 export async function exportOwnerOrders(lower,upper){
   return unwrap(await client().rpc('evalia_excel_report',{p_from:lower,p_to:upper}),'Exportación');
 }

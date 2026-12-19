@@ -15,6 +15,7 @@ import './operacion-diaria.css';
 import './stock-now.css';
 import './ux-refresh.css';
 import './ux-3.css';
+import './finanzas.css';
 import EvaliaSpeedInsights from './speed-insights.jsx';
 
 // Rendimiento (guía, punto 29): fuentes servidas desde el propio dominio, sin la cadena de peticiones a Google.

@@ -18,14 +18,17 @@ import {StockArrival,StockCount} from './stock-tools.jsx';
 // UX-3 (U3, 19-12-2026): el ajuste se hace en la hoja reutilizable, no dentro de la tarjeta (en PC estiraba toda la
 // fila de la cuadrícula). Mismas operaciones, cálculo y confirmaciones; al guardar con éxito la hoja se cierra.
 const STOCK_OPERATIONS=[['add','＋ Añadir','Prendas nuevas que llegaron'],['physical_sale','− Venta física','Prendas vendidas fuera de los pedidos'],['set_available','= Registrar disponibles','Cuentas lo que queda; lo que falta se registra como vendido'],['correct_published','✎ Corregir error de carga','Corrige publicadas sin registrar ventas']];
-function StockEditor({model,stock,onSave,onClose,busy}){
+// countOnly: con «Registrar conteo de stock» y sin «Editar productos y stock» solo se registran disponibles (el servidor
+// rechaza cualquier otro movimiento).
+function StockEditor({model,stock,onSave,onClose,busy,countOnly=false}){
  const {ask}=useConfirmation();
- const [operation,setOperation]=useState('add'),[amount,setAmount]=useState('1'),[unit,setUnit]=useState('dozens');
+ const operations=countOnly?STOCK_OPERATIONS.filter(([v])=>v==='set_available'):STOCK_OPERATIONS,initial=operations[0][0];
+ const [operation,setOperation]=useState(initial),[amount,setAmount]=useState('1'),[unit,setUnit]=useState('dozens');
  const requestId=useRef(null);
  const {units,committed,target,available,valid,change,sold,published,publishedBefore}=stockProjection(stock,operation,amount,unit);
  const zeroOk=operation==='set_available'||operation==='correct_published';
  // Cambios sin guardar: Escape o tocar fuera de la hoja preguntan antes de descartarlos.
- const dirty=operation!=='add'||amount!=='1'||unit!=='dozens';
+ const dirty=operation!==initial||amount!=='1'||unit!=='dozens';
  function change_(set,value){set(value);requestId.current=null;}
  async function submit(e){e.preventDefault();if(!valid||busy)return;
   // Corregir un error de carga no cuenta como venta: se confirma aparte para no alterar las ventas por descuido.
@@ -37,7 +40,7 @@ function StockEditor({model,stock,onSave,onClose,busy}){
  const label=operation==='set_available'?(unit==='dozens'?'Docenas disponibles que quedan':'Prendas disponibles que quedan'):operation==='correct_published'?(unit==='dozens'?'Publicadas correctas (docenas)':'Publicadas correctas (prendas)'):unit==='dozens'?'Cantidad en docenas':'Cantidad en prendas';
  const effect=!valid?null:operation==='set_available'?(change<0?rup(-change)+' prendas se registrarán como vendidas en físico.':change>0?rup(change)+' prendas nuevas se sumarán a publicadas.':'Sin cambios en el stock.'):operation==='correct_published'?'Publicadas '+rup(publishedBefore)+' → '+rup(published)+'. No cuenta como venta.':operation==='physical_sale'?rup(units)+' prendas se registrarán como vendidas en físico.':rup(units)+' prendas nuevas se sumarán a publicadas.';
  return <SheetDialog open onClose={onClose} onSubmit={submit} dirty={dirty} busy={busy} icon="catalog" className="ev-stock-sheet"
-  title="Ajustar stock" subtitle={model.name+' · Talla '+model.size_label} closeLabel="Cerrar ajuste de stock"
+  title={countOnly?'Registrar disponibles':'Ajustar stock'} subtitle={model.name+' · Talla '+model.size_label} closeLabel="Cerrar ajuste de stock"
   footer={<>
    <button type="button" className="ev-filter-reset" disabled={busy} onClick={onClose}>Cancelar</button>
    <button type="submit" className="ev-filter-apply" disabled={busy||!valid}>{busy?'Guardando…':'Guardar ajuste'}</button>
@@ -51,7 +54,7 @@ function StockEditor({model,stock,onSave,onClose,busy}){
    <section className="ev-filter-section" aria-label="Movimiento">
     <span className="ev-filter-section-title"><strong>Movimiento</strong></span>
     <div className="ev-filter-options" role="radiogroup" aria-label="Tipo de movimiento">
-     {STOCK_OPERATIONS.map(([v,text,hint])=><label key={v} className={'ev-filter-option'+(operation===v?' is-checked':'')}>
+     {operations.map(([v,text,hint])=><label key={v} className={'ev-filter-option'+(operation===v?' is-checked':'')}>
       <input type="radio" name={'stock-operation-'+model.id} value={v} checked={operation===v} disabled={busy} onChange={()=>change_(setOperation,v)}/>
       <span className="ev-filter-check" aria-hidden="true"><UiIcon name="check"/></span>
       <span className="ev-filter-option-label">{text}<small>{hint}</small></span>
@@ -124,7 +127,9 @@ function ExpandableColorLibrary({colors,onSave,busy}){
 function ModelEditor({model,models,colors,onSave,busy}){
  return <ModelForm model={model} models={models} colors={colors} onCreate={onSave} busy={busy}/>;
 }
-function Catalog({data,onSaveColor,onCreateModel,onAdjust,onAdjustBatch,onUpdateModel,onArchive,onCleanup,onReactivate,onOptimizePhotos,busy,canSeeCosts=false,initialSearch='',initialArchived=false}){
+// Accesos por usuario: canEdit = «Editar productos y stock» (registrar, editar, llegada, colores, fotos y ajustes);
+// canCount = «Registrar conteo de stock» (Conteo de feria y «Registrar disponibles»). Sin ninguno, el catálogo es de consulta.
+function Catalog({data,onSaveColor,onCreateModel,onAdjust,onAdjustBatch,onUpdateModel,onArchive,onCleanup,onReactivate,onOptimizePhotos,busy,canEdit=true,canCount=true,initialSearch='',initialArchived=false}){
  const {ask}=useConfirmation();
  const [view,setView]=useState('list'),[search,setSearch]=useState(initialSearch||''),[size,setSize]=useState('all'),[availability,setAvailability]=useState('all'),[archived,setArchived]=useState(Boolean(initialArchived)),[editing,setEditing]=useState(null),[section,setSection]=useState(''),[seed,setSeed]=useState(null);
  const pendingPhotos=[...new Set(data.models.filter(m=>!m.is_active&&m.image_path&&!data.models.some(x=>x.is_active&&x.image_path===m.image_path)).map(m=>m.image_path))];
@@ -149,8 +154,8 @@ function Catalog({data,onSaveColor,onCreateModel,onAdjust,onAdjustBatch,onUpdate
  const selectedModel=data.models.find(m=>m.id===editing);
  return <>
   <SectionHead eyebrow="CATÁLOGO E INVENTARIO" title={view==='new'?'Registrar producto':view==='edit'?'Editar producto':view==='colors'?'Colores':view==='arrival'?'Cargar llegada':view==='count'?'Conteo de feria':'Productos'}
-   actions={<div className="ev-catalog-actions">{view==='list'&&onAdjustBatch&&<><button type="button" className="button button-outline" disabled={busy} onClick={()=>{close();setView('arrival');}}><UiIcon name="arrival"/>Cargar llegada</button><button type="button" className="button button-outline" disabled={busy} onClick={()=>{close();setView('count');}}><UiIcon name="count"/>Conteo de feria</button></>}<button type="button" className="button button-outline" disabled={busy} onClick={()=>{close();setSeed(null);setView(view==='list'?'colors':'list');}}>{view==='list'?'Paleta de colores':'← Volver al catálogo'}</button>{view==='list'&&<button className="button button-primary" disabled={busy} onClick={()=>register()}>＋ Registrar producto</button>}</div>}/>
-  {view==='arrival'?<StockArrival data={data} onSave={onAdjustBatch} onRegisterModel={()=>register()} busy={busy} canSeeCosts={canSeeCosts}/>:
+   actions={<div className="ev-catalog-actions">{view==='list'&&onAdjustBatch&&<>{canEdit&&<button type="button" className="button button-outline" disabled={busy} onClick={()=>{close();setView('arrival');}}><UiIcon name="arrival"/>Cargar llegada</button>}{(canEdit||canCount)&&<button type="button" className="button button-outline" disabled={busy} onClick={()=>{close();setView('count');}}><UiIcon name="count"/>Conteo de feria</button>}</>}{(canEdit||view!=='list')&&<button type="button" className="button button-outline" disabled={busy} onClick={()=>{close();setSeed(null);setView(view==='list'?'colors':'list');}}>{view==='list'?'Paleta de colores':'← Volver al catálogo'}</button>}{view==='list'&&canEdit&&<button className="button button-primary" disabled={busy} onClick={()=>register()}>＋ Registrar producto</button>}</div>}/>
+  {view==='arrival'?<StockArrival data={data} onSave={onAdjustBatch} onRegisterModel={()=>register()} busy={busy}/>:
    view==='count'?<StockCount data={data} onSave={onAdjustBatch} busy={busy}/>:
    view==='colors'?<ColorLibrary colors={data.colors} onSave={onSaveColor} busy={busy}/>:view==='new'||view==='edit'?<div className="two-columns catalog-forms ev-product-registration">
    <section className="surface pad ev-register-main">
@@ -162,24 +167,24 @@ function Catalog({data,onSaveColor,onCreateModel,onAdjust,onAdjustBatch,onUpdate
    <div className="toolbar ev-search-row"><label className="search"><span aria-hidden>⌕</span><input type="search" aria-label="Buscar producto" placeholder="Buscar por modelo o talla…" value={search} onChange={e=>{setSearch(e.target.value);reset();}}/></label>
     <RecordListControls list={list} dateLabel="Fecha de registro" busy={busy} onChange={close} sections={filterSections} total={page.total} noun={['modelo','modelos']}/>
     <span className="muted">{page.total} modelos</span></div>
-   {onOptimizePhotos&&pendingThumbs.length>0&&<div className="ev-archive-pending" role="status"><span>{pendingThumbs.length} foto(s) sin versión liviana para clientes. Optimízalas para que el catálogo cargue más rápido en celular.</span><button type="button" className="button button-primary" disabled={busy} onClick={()=>onOptimizePhotos(pendingThumbs)}>Optimizar fotos para clientes</button></div>}
-   {!archived&&onUpdateModel&&<RenameModels data={data} onSave={onUpdateModel} busy={busy}/>}
-   {pendingPhotos.length>0&&<div className="ev-archive-pending" role="status"><span>{pendingPhotos.length} fotografía(s) de archivo pendientes de limpieza.</span><button type="button" className="button button-outline" disabled={busy} onClick={()=>onCleanup(pendingPhotos)}>Reintentar limpieza</button></div>}
+   {canEdit&&onOptimizePhotos&&pendingThumbs.length>0&&<div className="ev-archive-pending" role="status"><span>{pendingThumbs.length} foto(s) sin versión liviana para clientes. Optimízalas para que el catálogo cargue más rápido en celular.</span><button type="button" className="button button-primary" disabled={busy} onClick={()=>onOptimizePhotos(pendingThumbs)}>Optimizar fotos para clientes</button></div>}
+   {canEdit&&!archived&&onUpdateModel&&<RenameModels data={data} onSave={onUpdateModel} busy={busy}/>}
+   {canEdit&&pendingPhotos.length>0&&<div className="ev-archive-pending" role="status"><span>{pendingPhotos.length} fotografía(s) de archivo pendientes de limpieza.</span><button type="button" className="button button-outline" disabled={busy} onClick={()=>onCleanup(pendingPhotos)}>Reintentar limpieza</button></div>}
    {page.total?<div className="product-grid ev-compact-product-grid">{page.items.map(m=>{const stock=data.stock[m.id]||{},opened=editing===m.id;return <article className="product-card ev-compact-product" key={m.id}>
     <div className="ev-product-main"><div className="product-cover"><ProductImage model={m} large/><span className="size-tag">TALLA {m.size_label}</span></div>
     <div className="product-card-body"><div className="product-card-header"><div><h2>{m.name}</h2><p className="price">{formatBs(centsFromBs(m.price_dozen_bs))} <small>/ docena</small></p></div>
-    <details className="ev-product-menu"><summary aria-label={'Acciones de '+m.name}>⋮</summary><div className="ev-product-menu-options">
+    {canEdit&&<details className="ev-product-menu"><summary aria-label={'Acciones de '+m.name}>⋮</summary><div className="ev-product-menu-options">
      {m.is_active&&<button type="button" disabled={busy} onClick={()=>{setEditing(m.id);setView('edit');}}>Editar producto</button>}
      <button type="button" disabled={busy} onClick={()=>register(m)}>Duplicar producto</button>
      <button type="button" disabled={busy} onClick={()=>toggle(m.id,'history')}>Historial de cambios</button>
      {m.is_active?<button type="button" className="error-text" disabled={busy} onClick={async()=>{if(await ask({severity:'critical',title:'Inhabilitar producto',message:'El modelo dejará de venderse y se eliminará su fotografía. El historial permanece.',facts:[{label:'Modelo',value:m.name},{label:'Talla',value:m.size_label}],notice:'La fotografía no se recupera al reactivar el producto.',confirmLabel:'Inhabilitar'}))await onArchive(m);}}>Inhabilitar producto</button>:<button type="button" disabled={busy} onClick={()=>toggle(m.id,'reactivate')}>Reactivar producto</button>}
-    </div></details></div>
+    </div></details>}</div>
     <span className={'availability '+(!m.is_active||stock.blocked?'bad':Number(stock.available)===0?'none':'ok')}>{!m.is_active?'Inhabilitado':stock.blocked?'Revisión':Number(stock.available)===0?'Agotado':'Disponible'}</span>
     <ModelColors model={m} colors={data.colors} compact/>
     </div></div>
     <div className="ev-product-bottom"><div className="stock-grid-mini ev-stock-grid-4"><div><small>Publicadas</small><b>{rup(stock.published??stock.on_hand)}</b></div><div><small>Vendidas</small><b>{rup(stock.sold??0)}</b></div><div><small>Comprometidas</small><b>{rup(Number(stock.reserved||0)+Number(stock.pending_delivery||0))}</b></div><div className="emphasized"><small>Disponibles</small><b>{rup(stock.available)}</b></div></div>
-     {m.is_active&&<button className="button button-outline full" type="button" aria-haspopup="dialog" aria-expanded={opened&&section==='stock'} disabled={busy} onClick={()=>toggle(m.id,'stock')}>▥ Ajustar stock</button>}
-     {opened&&section==='stock'&&<StockEditor model={m} stock={stock} onSave={onAdjust} onClose={close} busy={busy}/>}
+     {m.is_active&&(canEdit||canCount)&&<button className="button button-outline full" type="button" aria-haspopup="dialog" aria-expanded={opened&&section==='stock'} disabled={busy} onClick={()=>toggle(m.id,'stock')}>{canEdit?'▥ Ajustar stock':'▥ Registrar disponibles'}</button>}
+     {opened&&section==='stock'&&<StockEditor model={m} stock={stock} onSave={onAdjust} onClose={close} busy={busy} countOnly={!canEdit}/>}
      {opened&&section==='history'&&<ProductHistory key={m.id+'-'+m.updated_at} model={m}/>}
      {opened&&section==='reactivate'&&<ReactivateForm model={m} onSave={onReactivate} busy={busy}/>}
     </div></article>})}</div>:<Empty title="No se encontraron productos" detail="Cambia los filtros o registra un modelo."/>}

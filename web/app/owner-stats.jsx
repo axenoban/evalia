@@ -75,7 +75,7 @@ function SeriesChart({series,kind,sizeGroup}){
     {visible.map(([g])=><td key={g}>{num(stacks[i][g])}</td>)}<td>{num(s.physical_units)}</td></tr>)}</tbody></table></div></details>
  </section>;
 }
-// Ganancia estimada con el costo por docena que carga el propietario (Productos → Cargar llegada).
+// Ganancia estimada con el costo por docena de la ficha de cada talla (Finanzas · Costos por talla).
 function ProfitCard({profit}){
  const p=profitSummary(profit);
  if(!p)return null;
@@ -85,7 +85,7 @@ function ProfitCard({profit}){
    {p.models.length>0&&<div className="table-scroll"><table className="ev-size-table"><thead><tr><th>Modelo</th><th>Prendas</th><th>Ventas</th><th>Costo</th><th>Ganancia</th></tr></thead>
     <tbody>{p.models.map((m,i)=><tr key={i}><td>{m.name} · {m.size}</td><td>{num(m.units)}</td><td>{bs(m.amount)}</td><td>{bs(m.cost)}</td><td><b>{bs(m.profit)}</b></td></tr>)}</tbody></table></div>}</>
    :<p className="small-note">Aún no hay ventas de modelos con costo cargado en este periodo.</p>}
-  {p.missingUnits>0&&<p className="small-note ev-stat-missing">⚠ {num(p.missingUnits)} prendas ({bs(p.missingAmount)}) de {num(p.missingModels)} modelo(s) sin costo no se incluyen. Carga el costo por docena en Productos → «Cargar llegada».</p>}
+  {p.missingUnits>0&&<p className="small-note ev-stat-missing">⚠ {num(p.missingUnits)} prendas ({bs(p.missingAmount)}) de {num(p.missingModels)} modelo(s) sin costo no se incluyen. Crea la ficha de su talla en Finanzas → «Costos por talla».</p>}
  </section>;
 }
 // Ritmo de venta por modelo (pedidos + ventas físicas) y modelos con stock que no se mueven.
@@ -100,7 +100,8 @@ function VelocityCard({velocity}){
   <p className="small-note">Ritmo = prendas vendidas (pedidos + físicas) ÷ días a la venta dentro del periodo. «Se agota» proyecta lo libre con ese ritmo.</p>
  </section>;
 }
-export default function OwnerStats(){
+// Accesos por usuario: la ganancia solo se muestra con «Ver costos y margen» (el servidor tampoco la calcula sin ese acceso).
+export default function OwnerStats({canSeeCosts=true}){
  const [preset,setPreset]=useState('month'),[from,setFrom]=useState(''),[to,setTo]=useState(''),[sizeGroup,setSizeGroup]=useState('');
  const [state,setState]=useState({loading:false,error:'',data:null,previous:null,key:''}),[exporting,setExporting]=useState(false),[exportError,setExportError]=useState('');
  const range=useMemo(()=>statsRange(preset,from,to),[preset,from,to]);
@@ -156,7 +157,7 @@ export default function OwnerStats(){
    <SizeSales sizes={data.sizes} previous={prev?.sizes} prevLabel={before?.label}/>
    <SeriesChart series={data.series} kind={data.period.bucket} sizeGroup={sizeGroup}/>
    <div className="ev-stat-grid ev-stat-grid-wide">
-    <ProfitCard profit={data.profit}/>
+    {canSeeCosts&&<ProfitCard profit={data.profit}/>}
     <VelocityCard velocity={data.velocity}/>
    </div>
    <div className="ev-stat-grid">

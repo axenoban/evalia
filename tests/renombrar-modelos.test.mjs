@@ -45,7 +45,7 @@ test('Catálogo: herramienta «Ordenar nombres» usa la edición auditada sin ca
  assert.match(ui,/onSave\(\{model,name,size:model\.size_label,price:String\(model\.price_dozen_bs\),colorIds:activeColors,photo:null,requestId:request\.current\.id\}\)/);
  assert.match(ui,/disabled=\{busy\|\|Boolean\(blocked\)\|\|Boolean\(conflict\)\|\|unchanged\}/);
  assert.match(ui,/Tiene pedidos o reservas en curso/);
- assert.match(read('web/app/catalog-panel.jsx'),/\{!archived&&onUpdateModel&&<RenameModels data=\{data\} onSave=\{onUpdateModel\} busy=\{busy\}\/>\}/);
+ assert.match(read('web/app/catalog-panel.jsx'),/\{canEdit&&!archived&&onUpdateModel&&<RenameModels data=\{data\} onSave=\{onUpdateModel\} busy=\{busy\}\/>\}/);
  // El servidor sigue impidiendo renombrar un modelo con pedidos activos (los pedidos guardan su propio nombre).
  assert.match(read('supabase/migrations/20261127121000_product_catalog_improvements.sql'),/Resuelve los pedidos pendientes antes de corregir nombre o talla/);
 });

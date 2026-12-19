@@ -62,13 +62,14 @@ test('U2: modelos del pedido plegados y pie fijo con total, Cancelar y Guardar',
 
 test('U3: «Ajustar stock» en hoja, sin estirar la tarjeta y con aviso de cambios sin guardar',()=>{
  assert.match(stockEditor,/<SheetDialog open onClose=\{onClose\} onSubmit=\{submit\} dirty=\{dirty\} busy=\{busy\}/);
- assert.match(stockEditor,/const dirty=operation!=='add'\|\|amount!=='1'\|\|unit!=='dozens';/);
+ // 19-12-2026: quien solo cuenta stock abre la hoja en «Registrar disponibles».
+ assert.match(stockEditor,/const dirty=operation!==initial\|\|amount!=='1'\|\|unit!=='dozens';/);
  assert.match(stockEditor,/if\(ok\)\{requestId\.current=null;onClose\(\);\}/);
  assert.match(stockEditor,/operation==='correct_published'&&!await ask\(/);
  assert.match(stockEditor,/stockProjection\(stock,operation,amount,unit\)/);
  assert.match(stockEditor,/<input type="radio" name=\{'stock-operation-'\+model\.id\}/);
- assert.match(catalog,/aria-haspopup="dialog" aria-expanded=\{opened&&section==='stock'\} disabled=\{busy\} onClick=\{\(\)=>toggle\(m\.id,'stock'\)\}>▥ Ajustar stock<\/button>/);
- assert.match(catalog,/<StockEditor model=\{m\} stock=\{stock\} onSave=\{onAdjust\} onClose=\{close\} busy=\{busy\}\/>/);
+ assert.match(catalog,/aria-haspopup="dialog" aria-expanded=\{opened&&section==='stock'\} disabled=\{busy\} onClick=\{\(\)=>toggle\(m\.id,'stock'\)\}>\{canEdit\?'▥ Ajustar stock':'▥ Registrar disponibles'\}<\/button>/);
+ assert.match(catalog,/<StockEditor model=\{m\} stock=\{stock\} onSave=\{onAdjust\} onClose=\{close\} busy=\{busy\} countOnly=\{!canEdit\}\/>/);
  assert.doesNotMatch(catalog,/'Cerrar ajuste'/);
 });
 

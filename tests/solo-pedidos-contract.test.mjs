@@ -7,8 +7,10 @@ const page=workspaceSource();
 const api=readFileSync(new URL('../web/lib/api.js',import.meta.url),'utf8');
 
 test('El menú principal solo ofrece registrar pedidos y no ofrece reservas nuevas',()=>{
- assert.match(page,/\['booking','Nuevo pedido'/);
- assert.doesNotMatch(page,/\['reservations'/);
+ // 19-12-2026: el menú vive en web/lib/access.js (cada sección depende de un permiso).
+ const access=readFileSync(new URL('../web/lib/access.js',import.meta.url),'utf8');
+ assert.match(access,/\['booking','Nuevo pedido','nuevo'\]/);
+ assert.doesNotMatch(page+access,/\['reservations'/);
  assert.doesNotMatch(page,/name="operationType"/);
  assert.doesNotMatch(page,/function Reservations\(/);
 });

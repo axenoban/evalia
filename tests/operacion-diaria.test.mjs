@@ -148,7 +148,9 @@ test('servidor: lote de stock todo o nada, solo añadir o registrar disponibles,
  const catalog=componentSource('Catalog');
  assert.match(catalog,/view==='arrival'\?<StockArrival/);
  assert.match(catalog,/view==='count'\?<StockCount/);
- assert.match(read('web/app/page.jsx'),/if\(items\.length\)await adjustStockBatch\(items\);\n  if\(costs\.length\)await setModelCosts\(costs\);/);
+ // 19-12-2026: el lote ya no escribe costos por modelo; el costo sale de la ficha por talla (Finanzas).
+ assert.match(read('web/app/page.jsx'),/const saveStockBatch=\(\{items,success\}\)=>mutation\(\(\)=>adjustStockBatch\(items\),success\);/);
+ assert.doesNotMatch(read('web/app/page.jsx'),/setModelCosts/);
 });
 
 test('costo por docena: solo el propietario lo ve y lo escribe; la ganancia avisa modelos sin costo',()=>{
@@ -156,8 +158,11 @@ test('costo por docena: solo el propietario lo ve y lo escribe; la ganancia avis
  assert.match(sql,/revoke all on table public\.model_costs from public,anon,authenticated,service_role;\ngrant select on table public\.model_costs to authenticated;/);
  assert.match(sql,/raise exception 'Costos exclusivos del propietario' using errcode='42501'/);
  assert.doesNotMatch(sql,/grant (insert|update|delete)[^;]*model_costs/);
- assert.match(read('web/app/page.jsx'),/canSeeCosts=\{owner\}/);
- assert.match(read('web/app/stock-tools.jsx'),/\{canSeeCosts&&<label className="ev-stock-cost">/);
+ // 19-12-2026: ver costos es el permiso «vercostos» (el propietario lo tiene siempre); el costo por modelo ya no se
+ // escribe en Cargar llegada: lo calcula el servidor desde la ficha de su talla.
+ assert.match(read('web/app/page.jsx'),/<OwnerStats canSeeCosts=\{can\('vercostos'\)\}\/>/);
+ assert.doesNotMatch(read('web/app/stock-tools.jsx'),/ev-stock-cost|setModelCosts|loadModelCosts|canSeeCosts/);
+ assert.match(read('web/app/owner-stats.jsx'),/\{canSeeCosts&&<ProfitCard /);
  const p=profitSummary({revenue:'1000.00',cost:'600.00',units:36,units_without_cost:12,amount_without_cost:'300.00',models_without_cost:1,models:[]});
  assert.deepEqual([p.gain,p.margin,p.missingUnits,p.missingModels],[400,40,12,1]);
  assert.equal(profitSummary(null),null);
@@ -186,7 +191,7 @@ test('resumen del día: cobros por medio, ventas, entregas y llegadas; copiar e 
  assert.ok(html.includes('Vestido &lt;b&gt;'));assert.ok(!html.includes('Vestido <b>'));
  assert.match(sql,/if v_day>v_today or v_day<v_today-400 then raise exception 'Día inválido' using errcode='22023'; end if;/);
  assert.match(sql,/order by array_position\(array\['cash','qr','transfer','unknown'\],x\.method\)/);
- assert.match(componentSource('Dashboard'),/\{canManage&&<DaySummary version=\{data\.loadedAt\}\/>\}/);
+ assert.match(componentSource('Dashboard'),/\{can\('pagos'\)&&<DaySummary version=\{data\.loadedAt\}\/>\}/);
  // Solo se consulta al abrirlo.
  assert.match(read('web/app/day-summary.jsx'),/if\(!open\)return;/);
 });
@@ -254,8 +259,8 @@ test('prueba de base del paquete y guía de publicación',()=>{
  assert.match(t,/reintento con otro medio rechazado/);
  assert.match(t,/el administrador no ve costos/);
  const perms=read('supabase/tests/090_e1_rpc_permissions.sql');
- assert.match(perms,/select plan\(250\);/);
- assert.match(perms,/p.prosecdef\),65,'Inventario de SECURITY DEFINER'/);
+ assert.match(perms,/select plan\(278\);/);
+ assert.match(perms,/p.prosecdef\),72,'Inventario de SECURITY DEFINER'/);
  assert.ok(workspaceSource().includes("function StockArrival("));
  // Prueba del flujo diario en QA antes de publicar: nunca deja datos (termina con error intencional y rollback).
  const qa=read('scripts/qa-flujo-diario.sql');

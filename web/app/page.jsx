@@ -1,7 +1,7 @@
 'use client';
 
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {adjustStock,adjustStockBatch,adminAllowed,archiveCompletedOrders,archiveModel,archiveOrder,authUser,cleanupArchivedPhotos,cleanupReplacedPhoto,completeOrder,confirmReservation,createCustomer,createModel,createOrder,editProduct,generateMissingThumbnails,issueOrderLink,loadWorkspace,loadWorkspaceLight,quickCheckout,reactivateProduct,reportPayment,reviewPayment,reviseOrder,revokeOrderLink,saveColor,saveRealQr,setModelCosts,setOrderGroupPrepared,signIn,signOut,updateCustomer,updateOrderDelivery,uploadPhoto} from '../lib/api.js';
+import {adjustStock,adjustStockBatch,adminAllowed,archiveCompletedOrders,archiveModel,archiveOrder,authUser,cleanupArchivedPhotos,cleanupReplacedPhoto,completeOrder,confirmReservation,createCustomer,createModel,createOrder,editProduct,generateMissingThumbnails,issueOrderLink,loadMyAccess,loadWorkspace,loadWorkspaceLight,quickCheckout,reactivateProduct,reportPayment,reviewPayment,reviseOrder,revokeOrderLink,saveColor,saveRealQr,setOrderGroupPrepared,signIn,signOut,updateCustomer,updateOrderDelivery,uploadPhoto} from '../lib/api.js';
 import {getSupabase} from '../lib/supabase.js';
 import {inspectAdminMfa,withOwnerReauthentication} from '../lib/mfa-client.js';
 import MfaGate from './mfa-gate.jsx';
@@ -21,22 +21,16 @@ import {BookingPanel} from './booking-panel.jsx';
 import {PaymentReview} from './payments-panel.jsx';
 import {Orders} from './orders-panel.jsx';
 import {GlobalSearch} from './global-search.jsx';
+import {sessionAccess,workspaceMenu} from '../lib/access.js';
 
 // Paquete 4 (guía, punto 22): módulos exclusivos del administrador global se descargan solo al abrirlos.
 const AdminAccounts=dynamic(()=>import('./admin-accounts.jsx'),{ssr:false,loading:()=><div className="ev-skeleton-list" role="status" aria-label="Cargando usuarios"><span/><span/><span/></div>});
 const OwnerStats=dynamic(()=>import('./owner-stats.jsx'),{ssr:false,loading:()=><div className="ev-skeleton-list" role="status" aria-label="Cargando estadísticas"><span/><span/><span/></div>});
-// Secciones del vendedor: registra clientes y pedidos, informa pagos y consulta pedidos.
-const SELLER_TABS=['home','booking','orders','customers'];
-const MENU=[
-  ['home','Resumen','▦'],
-  ['catalog','Productos','▧'],
-  ['booking','Nuevo pedido','＋'],
-  ['orders','Pedidos','▤'],
-  ['payments','Pagos','₿'],
-  ['customers','Clientes','♙']
-];
+const FinancePanel=dynamic(()=>import('./finance-panel.jsx'),{ssr:false,loading:()=><div className="ev-skeleton-list" role="status" aria-label="Cargando finanzas"><span/><span/><span/></div>});
+// Accesos por usuario (19-12-2026): el menú y cada acción salen de los permisos de la sesión (lib/access.js).
+// El propietario los define en «Usuarios y accesos»; el servidor vuelve a validar cada operación (evalia_can).
 const FULL_REFRESH_MS=5*60*1000;
-// Menú inferior en móvil/tablet: 4 accesos directos y «Más» con el resto (Pagos, Clientes, Usuarios).
+// Menú inferior en móvil/tablet: 4 accesos directos y «Más» con el resto (Pagos, Clientes, Finanzas, Usuarios).
 // En PC se usa el menú lateral completo; esta barra solo se muestra bajo 1000 px.
 const MOBILE_PRIMARY=['home','catalog','booking','orders'];
 // Nombre del rol para el pie del menú lateral (sin términos técnicos).
@@ -118,12 +112,14 @@ function EvaliaWorkspace(){
  const [authenticated,setAuthenticated]=useState(false),[forbidden,setForbidden]=useState(false);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
  const [logoutPending,setLogoutPending]=useState(false);
- // R1: rol real de la sesión (owner=administrador global, operator=administrador, seller=vendedor).
- const [role,setRole]=useState(null);
- const owner=role==='owner',seller=role==='seller',canManage=role==='owner'||role==='operator';
+ // Rol y accesos reales de la sesión (owner=administrador global, operator=administrador, seller=vendedor).
+ const [access,setAccess]=useState(()=>sessionAccess(null));
+ const {role,owner,can}=access;
  const [mfaGate,setMfaGate]=useState(null),pendingIdentity=useRef(null);
  const [canEnrollMfa,setCanEnrollMfa]=useState(false);
- const menu=owner?[...MENU,['stats','Estadísticas','▥'],['security','Usuarios','⚙']]:seller?MENU.filter(([id])=>SELLER_TABS.includes(id)):MENU;
+ const menu=workspaceMenu(access);
+ // Una sección quitada mientras la app está abierta lleva a la primera permitida (nunca se muestra sin permiso).
+ const activeTab=menu.some(([id])=>id===tab)?tab:menu[0]?.[0]??'';
  const refreshGeneration=useRef(0),authGeneration=useRef(0),authorizedUser=useRef(null);
  const blockingSeq=useRef(0),dataRef=useRef(null);
  useEffect(()=>{dataRef.current=data;},[data]);
@@ -135,7 +131,7 @@ function EvaliaWorkspace(){
   refreshGeneration.current++;
   setBookingDraft(emptyBooking());setFocusOrder(null);
   authorizedUser.current=null;pendingIdentity.current=null;setMfaGate(null);setCanEnrollMfa(false);
-  setRole(null);
+  setAccess(sessionAccess(null));
   setAuthenticated(false);setData(null);setForbidden(false);setMessage('');setTab('home');
  },[cancelConfirmation]);
  // Modos: completo y bloqueante (escrituras, manual, acceso) o automático en segundo plano (liviano cada minuto,
@@ -147,15 +143,15 @@ function EvaliaWorkspace(){
   if(!expected)return;
   try{
    const user=await authUser();
-   // D9: identidad y autorización antes de consultar el espacio. Rendimiento (14-12-2026): el rol propio se
-   // consulta junto con la autorización (un viaje menos); se descarta si el acceso no está autorizado.
-   const [allowed,roleResult]=user?.id===expected?await Promise.all([adminAllowed(),db.rpc('get_evalia_my_role')]):[false,null];
+   // D9: identidad y autorización antes de consultar el espacio. Rendimiento (14-12-2026): los accesos propios se
+   // consultan junto con la autorización (un viaje menos); se descartan si el acceso no está autorizado.
+   const [allowed,accessResult]=user?.id===expected?await Promise.all([adminAllowed(),loadMyAccess().catch(()=>null)]):[false,null];
    const permitted=user?.id===expected&&allowed;
    if(generation!==refreshGeneration.current)return;
    if(!permitted){
     clearAccess();setError('Tu acceso ya no está autorizado. Inicia sesión nuevamente.');return;
    }
-   setRole(!roleResult.error&&['owner','operator','seller'].includes(roleResult.data)?roleResult.data:null);
+   setAccess(sessionAccess(accessResult));
    const previous=dataRef.current;
    // Las fotos firmadas hace menos de 45 min se reutilizan también en la lectura completa.
    const snapshot=light&&previous?.base?await loadWorkspaceLight(previous):await loadWorkspace(previous);
@@ -361,11 +357,8 @@ function EvaliaWorkspace(){
  }
  const updateStock=(modelId,operation,units,version,requestId)=>
   mutation(()=>adjustStock({modelId,operation,units,version,requestId:requestId||uuid()}),'Stock actualizado.');
- // Llegada o conteo: todos los modelos en una operación; los costos (solo propietario) se guardan después.
- const saveStockBatch=({items,costs=[],success})=>mutation(async()=>{
-  if(items.length)await adjustStockBatch(items);
-  if(costs.length)await setModelCosts(costs);
- },success);
+ // Llegada o conteo: todos los modelos en una operación (el costo sale de la ficha de cada talla, en Finanzas).
+ const saveStockBatch=({items,success})=>mutation(()=>adjustStockBatch(items),success);
  async function order(attempt){
   if(busy||bookingWrite.current||!authorizedUser.current)return false;
   const actor=authorizedUser.current;bookingWrite.current=true;setBusy(true);setError('');setMessage('');
@@ -396,7 +389,7 @@ function EvaliaWorkspace(){
  function startOrderWithModel(model){
   const stock=data?.stock[model.id];
   const activeColors=(data?.colors??[]).filter(c=>model.colorIds?.includes(c.id)&&c.is_active).length;
-  if(!canAddModelToOrder(stock,activeColors)){navigate(canManage?'catalog':'booking');return;}
+  if(!canAddModelToOrder(stock,activeColors)){navigate(can('productos')?'catalog':'booking');return;}
   if(bookingDraft.attempt){setTab('booking');return;}
   try{
    const portion=initialModelPortion(stock,activeColors);
@@ -480,16 +473,16 @@ function EvaliaWorkspace(){
    <div><b>EVALIA</b><small>GESTIÓN COMERCIAL</small></div></div>
    <p className="sidebar-label">ESPACIO DE TRABAJO</p>
    <nav className="sidebar-nav" aria-label="Navegación principal">{menu.map(([id,label,symbol])=>
-    <button key={id} onClick={()=>navigate(id)} aria-current={tab===id?'page':undefined}
-      className={tab===id?'active':''}><span className="nav-icon"><UiIcon name={id}/></span>{label}</button>)}</nav>
+    <button key={id} onClick={()=>navigate(id)} aria-current={activeTab===id?'page':undefined}
+      className={activeTab===id?'active':''}><span className="nav-icon"><UiIcon name={id}/></span>{label}</button>)}</nav>
    <div className="sidebar-bottom"><span className="connected-dot"/><div><strong>Conectado</strong><small>{ROLE_NAMES[role]||'Sesión activa'}</small></div></div>
   </aside>
   <div className="workspace">
    <header className="topbar"><div className="breadcrumb"><BrandMark className="ev-mobile-brand"/>EVALIA <span>/</span>
-    <strong>{menu.find(x=>x[0]===tab)?.[1]}</strong></div>
-    {data&&<GlobalSearch data={data} canManage={canManage}
+    <strong>{menu.find(x=>x[0]===activeTab)?.[1]}</strong></div>
+    {data&&<GlobalSearch data={data} canManage={can('productos')}
      onCustomer={c=>seedSearch('customers',c.name)} onOrder={viewOrder}
-     onModel={m=>canManage?seedSearch('catalog',m.name,!m.is_active):startOrderWithModel(m)}/>}
+     onModel={m=>can('productos')?seedSearch('catalog',m.name,!m.is_active):startOrderWithModel(m)}/>}
     {/* UX-1: acciones como botones de icono de 44 px; en teléfono el texto se oculta y queda como nombre accesible. */}
     <div className="top-actions"><span className="live-label" title="Datos en línea"><span className="connected-dot"/> En línea</span>
      <button className="button button-ghost ev-top-action" onClick={refreshManually} disabled={busy} aria-label="Actualizar datos"><UiIcon name="refresh"/><span className="ev-top-label">Actualizar</span></button>
@@ -501,18 +494,19 @@ function EvaliaWorkspace(){
     <ToastNotifications error={error} message={message}
       onCloseError={()=>setError('')} onCloseMessage={()=>setMessage('')}/>
     {!data?(error?<div className="loading">No se pudieron obtener los registros. Revisa el error y pulsa Actualizar.</div>:<WorkspaceSkeleton/>):
-      tab==='home'?<Dashboard data={data} setTab={navigate} onStartOrder={startOrderWithModel} onOpenOrder={viewOrder} canManage={canManage}/>:
-      seller&&!SELLER_TABS.includes(tab)?<Notice type="error">Esta sección no está disponible para el rol vendedor.</Notice>:
-      tab==='catalog'?<Catalog key={'catalog-'+(seedFor('catalog')?.n??0)} initialSearch={seedFor('catalog')?.text} initialArchived={seedFor('catalog')?.archived} data={data} onSaveColor={addColor} onCreateModel={addModel} onAdjust={updateStock} onAdjustBatch={saveStockBatch} canSeeCosts={owner} onUpdateModel={saveModelEdit} onArchive={archiveProduct} onCleanup={cleanArchivedPhotos} onReactivate={reactivate} onOptimizePhotos={optimizePhotos} busy={busy}/>: 
-      tab==='booking'?<BookingPanel data={data} draft={bookingDraft} setDraft={setBookingDraft} onOrder={order} onCreateClient={addClient} onView={viewOrder} onPrint={printSelected} onIssue={issueLink} onRevoke={revokeLink} busy={busy} canManage={canManage}/>: 
-      tab==='orders'?<Orders data={data} focusOrder={focusOrder} onClearFocus={()=>setFocusOrder(null)} onRepeat={repeatOrder} onReport={report} onComplete={complete} onQuick={checkoutFast} onIssueLink={issueLink} onRevokeLink={revokeLink} onConvertLegacy={convert} onUpdateFulfillment={updateFulfillment} onPrint={printSelected} onPrintLabels={printLabels} onEdit={editOrder} onArchiveOrder={archiveSelectedOrder} onArchiveCompleted={archiveCompleted} onPreparation={changePreparation} onReviewPayments={()=>navigate('payments')} busy={busy} canManage={canManage}/>:  
-      tab==='payments'?<PaymentReview data={data} onReview={approve} onSaveQr={saveQr} busy={busy} canManageQr={owner}/>: 
-      tab==='stats'?(owner?<OwnerStats/>:<Notice type="error">Estadísticas exclusivas del propietario.</Notice>):
-      tab==='security'?(owner?<AdminAccounts/>:<Notice type="error">Acceso exclusivo del propietario.</Notice>):  
-      <ClientPanel key={'customers-'+(seedFor('customers')?.n??0)} initialSearch={seedFor('customers')?.text} data={data} onCreate={addClient} onUpdate={saveCustomerEdit} busy={busy} canEdit={canManage} onOpenOrder={viewOrder}/>}
+      !activeTab?<Notice type="error">Tu cuenta no tiene secciones habilitadas. Pide al propietario que revise tus accesos.</Notice>:
+      activeTab==='home'?<Dashboard data={data} setTab={navigate} onStartOrder={startOrderWithModel} onOpenOrder={viewOrder} can={can}/>:
+      activeTab==='catalog'?<Catalog key={'catalog-'+(seedFor('catalog')?.n??0)} initialSearch={seedFor('catalog')?.text} initialArchived={seedFor('catalog')?.archived} data={data} onSaveColor={addColor} onCreateModel={addModel} onAdjust={updateStock} onAdjustBatch={saveStockBatch} canEdit={can('editarprod')} canCount={can('conteo')} onUpdateModel={saveModelEdit} onArchive={archiveProduct} onCleanup={cleanArchivedPhotos} onReactivate={reactivate} onOptimizePhotos={optimizePhotos} busy={busy}/>: 
+      activeTab==='booking'?<BookingPanel data={data} draft={bookingDraft} setDraft={setBookingDraft} onOrder={order} onCreateClient={addClient} onView={viewOrder} onPrint={printSelected} onIssue={issueLink} onRevoke={revokeLink} busy={busy} canShare={can('editarcli')} canPrint={can('aprobar')}/>: 
+      activeTab==='orders'?<Orders data={data} focusOrder={focusOrder} onClearFocus={()=>setFocusOrder(null)} onRepeat={repeatOrder} onReport={report} onComplete={complete} onQuick={checkoutFast} onIssueLink={issueLink} onRevokeLink={revokeLink} onConvertLegacy={convert} onUpdateFulfillment={updateFulfillment} onPrint={printSelected} onPrintLabels={printLabels} onEdit={editOrder} onArchiveOrder={archiveSelectedOrder} onArchiveCompleted={archiveCompleted} onPreparation={changePreparation} onReviewPayments={can('pagos')?()=>navigate('payments'):null} busy={busy} can={can}/>:  
+      activeTab==='payments'?<PaymentReview data={data} onReview={approve} onSaveQr={saveQr} busy={busy} canReview={can('aprobar')} canManageQr={owner}/>: 
+      activeTab==='stats'?<OwnerStats canSeeCosts={can('vercostos')}/>:
+      activeTab==='finance'?<FinancePanel data={data}/>:
+      activeTab==='security'?<AdminAccounts/>:
+      <ClientPanel key={'customers-'+(seedFor('customers')?.n??0)} initialSearch={seedFor('customers')?.text} data={data} onCreate={addClient} onUpdate={saveCustomerEdit} busy={busy} canEdit={can('editarcli')} onOpenOrder={viewOrder}/>}
    </main>
    <footer className="footer">EVALIA · Destaca en cada detalle <span>Panel administrativo · Moneda Bs · Zona horaria Bolivia</span></footer>
   </div>
-  <MobileNav menu={menu} tab={tab} onNavigate={navigate}/>
+  <MobileNav menu={menu} tab={activeTab} onNavigate={navigate}/>
  </div>;
 }

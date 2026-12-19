@@ -22,8 +22,9 @@ select ok(exists (
  where schemaname='public' and tablename='customers'
  and policyname='admin_insert' and cmd='INSERT'
  and 'authenticated'=any(roles)
- and with_check like '%is_evalia_admin%'
-),'la politica de alta sigue restringida a admins');
+ -- Desde accesos por usuario (19-12-2026) el alta directa exige el permiso editarcli (plantilla de administrador).
+ and with_check like '%evalia_can(''editarcli''%'
+),'la politica de alta sigue restringida a quien edita clientes');
 
 insert into auth.users (id,email) values
  ('f1700000-0000-4000-8000-000000000001','qa-owner-customer@invalid.example'),

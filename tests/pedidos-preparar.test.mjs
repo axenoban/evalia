@@ -93,7 +93,7 @@ test('Pedidos: chips, «Qué preparar», archivo de completados y una sola consu
  const orders=read('web/app/orders-panel.jsx'),panel=read('web/app/order-board-panel.jsx'),board=read('web/lib/order-board.js'),page=read('web/app/page.jsx'),api=read('web/lib/api.js');
  assert.match(orders,/<PreparationPanel board=\{prep\.board\}/);
  assert.match(orders,/<OrderFilterChips archived=\{showArchived\} value=\{filter\}/);
- assert.match(orders,/filter==='completed'&&canManage&&onArchiveCompleted&&<BulkArchiveCompleted/);
+ assert.match(orders,/filter==='completed'&&canVoid&&onArchiveCompleted&&<BulkArchiveCompleted/);
  assert.match(orders,/useState\('completed'\)/);// el archivo abre en «Completados», no mezclado con anulados
  assert.match(panel,/navigator\.clipboard\.writeText\(preparationText/);
  // 16-12-2026: la lista abre por cliente; «Por modelo» queda como segunda vista.

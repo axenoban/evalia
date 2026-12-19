@@ -19,7 +19,7 @@ import {ClientForm} from './clients-panel.jsx';
 function OrderStepHeader({number,title,state}){
  return <div className="form-section-title ev-booking-section-title"><span className="step" aria-hidden="true">{number}</span><div className="order-step-heading"><h2>{title}</h2></div>{state==='done'&&<span className="ev-section-complete" aria-label="Sección lista">✓</span>}</div>;
 }
-function BookingReceipt({id,data,onNew,onView,onPrint,onIssue,onRevoke,busy,canManage=true}){
+function BookingReceipt({id,data,onNew,onView,onPrint,onIssue,onRevoke,busy,canShare=true,canPrint=true}){
  const [loaded,setLoaded]=useState(null),[error,setError]=useState(''),[retry,setRetry]=useState(0),[share,setShare]=useState(false);
  const result=loaded?.id===id?loaded.value:null;
  const verified=loaded?.id===id&&loaded.workspace===data&&loaded.retry===retry&&!error;
@@ -34,14 +34,16 @@ function BookingReceipt({id,data,onNew,onView,onPrint,onIssue,onRevoke,busy,canM
    {error?<Notice type="error">El pedido está registrado. No se pudo cargar su detalle: {error} <button type="button" className="button button-outline" onClick={()=>setRetry(n=>n+1)}>Actualizar detalle</button></Notice>:!order?<p role="status">Consultando pedido confirmado…</p>:<>
     <h3>{customer?.name||'Cliente'}</h3><p>{order.lines.length} modelos · {order.lines.reduce((n,l)=>n+Number(l.quantity),0)} prendas · {deliveryLabel(order.fulfillment_method)}</p>
     <strong className="ev-receipt-total">{formatBs(order.lines.reduce((sum,l)=>sum+centsFromBs(l.subtotal_bs),0n))}</strong>
-    {canManage&&<div className="ev-receipt-actions"><button className="button button-primary" type="button" disabled={busy||!verified||order.status!=='active'} onClick={()=>setShare(v=>!v)}>{share?'Cerrar mensaje':'Preparar mensaje de WhatsApp'}</button>
-     <button className="button button-outline" type="button" disabled={busy||!verified||order.status==='voided'||order.fulfillment_method==='legacy'} onClick={()=>onPrint(order,customer)}>{order.fulfillment_method==='shipping'?'Imprimir etiqueta':'Imprimir comprobante'}</button></div>}
-    {canManage&&share&&<OrderLinkPanel order={order} data={details} onIssue={onIssue} onRevoke={onRevoke} busy={busy||!verified}/>}
+    {(canShare||canPrint)&&<div className="ev-receipt-actions">{canShare&&<button className="button button-primary" type="button" disabled={busy||!verified||order.status!=='active'} onClick={()=>setShare(v=>!v)}>{share?'Cerrar mensaje':'Preparar mensaje de WhatsApp'}</button>}
+     {canPrint&&<button className="button button-outline" type="button" disabled={busy||!verified||order.status==='voided'||order.fulfillment_method==='legacy'} onClick={()=>onPrint(order,customer)}>{order.fulfillment_method==='shipping'?'Imprimir etiqueta':'Imprimir comprobante'}</button>}</div>}
+    {canShare&&share&&<OrderLinkPanel order={order} data={details} onIssue={onIssue} onRevoke={onRevoke} busy={busy||!verified}/>}
    </>}
    <div className="ev-receipt-actions"><button className="button button-outline" type="button" disabled={busy} onClick={()=>onView(id)}>Ver pedido</button><button className="button button-primary" type="button" disabled={busy} onClick={onNew}>＋ Registrar otro pedido</button></div>
   </section></>;
 }
-function BookingPanel({data,draft,setDraft,onOrder,onCreateClient,onView,onPrint,onIssue,onRevoke,busy,canManage=true}){
+// Accesos por usuario: el enlace privado del pedido exige «Editar clientes y enlaces» (editarcli) y la impresión,
+// «Aprobar pagos y entregas» (aprobar), igual que en Pedidos.
+function BookingPanel({data,draft,setDraft,onOrder,onCreateClient,onView,onPrint,onIssue,onRevoke,busy,canShare=true,canPrint=true}){
  const {ask}=useConfirmation();
  const {customerId,method,destination,portions,attempt,receipt}=draft;
  const [customerSearch,setCustomerSearch]=useState(''),[customerListOpen,setCustomerListOpen]=useState(false),[highlightedCustomer,setHighlightedCustomer]=useState(0);
@@ -105,7 +107,7 @@ function BookingPanel({data,draft,setDraft,onOrder,onCreateClient,onView,onPrint
    await onOrder({customerId,lines:review.lines,delivery,requestId:uuid()});
   }catch(e){setLocalError(e.message);}finally{submitting.current=false;}
  }
- if(receipt)return <BookingReceipt id={receipt} data={data} onNew={()=>{setDraft(emptyBooking());setLocalError('');}} onView={onView} onPrint={onPrint} onIssue={onIssue} onRevoke={onRevoke} busy={busy} canManage={canManage}/>;
+ if(receipt)return <BookingReceipt id={receipt} data={data} onNew={()=>{setDraft(emptyBooking());setLocalError('');}} onView={onView} onPrint={onPrint} onIssue={onIssue} onRevoke={onRevoke} busy={busy} canShare={canShare} canPrint={canPrint}/>;
  return <div className="ev-booking ev-booking-v2">
   <SectionHead eyebrow="VENTAS MAYORISTAS" title="Nuevo pedido"/>
   <nav className="order-progress ev-order-progress" aria-label="Progreso del registro de pedido">

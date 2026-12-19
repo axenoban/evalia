@@ -70,7 +70,7 @@ test('panel: compartir catálogo público y estado del enlace visible por client
  const page=workspaceSource();
  assert.match(page,/window\.location\.origin\+'\/catalogo'/);
  assert.match(page,/'https:\/\/wa\.me\/\?text='\+encodeURIComponent\(message\)/);
- assert.match(page,/<CatalogShare onOpenCustomers=\{canManage\?/);
+ assert.match(page,/<CatalogShare onOpenCustomers=\{can\('clientes'\)\?/);
  assert.match(page,/customerLinkStatuses\(\)\.then/);
  assert.match(page,/'🔗 Enlace activo'/);
  assert.match(read('web/lib/api.js'),/from\('customer_access_links'\)\.select\('customer_id,version,issued_at,revoked_at'\)/);

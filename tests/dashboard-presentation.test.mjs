@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {formatAvailableDozens,formatModelDozenPrice,countModelsWithStock} from '../web/lib/dashboard-presentation.js';
 import {workspaceSource,componentSource,componentsSource} from './workspace-source.mjs';
+import {sessionAccess,workspaceMenu} from '../web/lib/access.js';
 
 test('el stock libre se expresa por docenas y unidades, sin redondear',()=>{
  assert.equal(formatAvailableDozens(0),'0 unidades');
@@ -32,16 +33,23 @@ test('dashboard consume disponibilidad libre y no altera la gestión de pedidos'
  assert.match(dashboard,/formatAvailableDozens\(stock\?\.available\?\?0\)/);
  assert.match(dashboard,/formatModelDozenPrice\(model\.price_dozen_bs\)/);
  assert.match(dashboard,/data\.orders\.filter\(o=>o\.status==='active'&&!o\.archived_at\)/);
- // Estadísticas y Usuarios solo se agregan al menú del propietario (D07).
- assert.match(page,/const menu=owner\?\[\.\.\.MENU,\['stats','Estadísticas','▥'\],\['security','Usuarios','⚙'\]\]:seller\?MENU\.filter\(\(\[id\]\)=>SELLER_TABS\.includes\(id\)\):MENU;/);
- assert.match(page,/const SELLER_TABS=\['home','booking','orders','customers'\];/);
+ // 19-12-2026: el menú depende de los accesos de cada cuenta; Usuarios sigue siendo solo del propietario (D07).
+ const owner=workspaceMenu(sessionAccess({role:'owner',permissions:null})).map(([id])=>id);
+ assert.deepEqual(owner,['home','catalog','booking','orders','payments','customers','stats','finance','security']);
+ assert.deepEqual(workspaceMenu(sessionAccess({role:'operator',permissions:null})).map(([id])=>id),['home','catalog','booking','orders','payments','customers']);
+ assert.deepEqual(workspaceMenu(sessionAccess({role:'seller',permissions:null})).map(([id])=>id),['home','booking','orders','customers']);
+ assert.ok(!workspaceMenu(sessionAccess({role:'operator',permissions:['resumen','stats','fin','vercostos','fichas']})).some(([id])=>id==='security'));
+ assert.match(page,/const menu=workspaceMenu\(access\);/);
  // El menú móvil recibe el menú completo: 4 accesos directos y «Más» con el resto; ninguna sección queda inaccesible.
- assert.match(page,/<MobileNav menu=\{menu\} tab=\{tab\} onNavigate=\{navigate\}\/>/);
+ assert.match(page,/<MobileNav menu=\{menu\} tab=\{activeTab\} onNavigate=\{navigate\}\/>/);
  assert.match(page,/const MOBILE_PRIMARY=\['home','catalog','booking','orders'\];/);
  assert.match(page,/const secondary=menu\.filter\(\(\[id\]\)=>!MOBILE_PRIMARY\.includes\(id\)\);/);
  assert.match(page,/secondary\.map\(\(\[id,label\]\)=>/);
  assert.match(page,/menu\.map\(\(\[id,label,symbol\]\)=>/);
- for(const id of ['home','catalog','booking','orders','payments','customers']) assert.match(page,new RegExp("\\['"+id+"',"));
+ // Cada sección del menú tiene su pantalla en el panel.
+ // (Clientes es la última rama: solo se llega a ella con «customers», la única sección restante del menú.)
+ for(const id of owner.filter(id=>id!=='customers')) assert.match(page,new RegExp("activeTab==='"+id+"'\\?"));
+ assert.match(page,/activeTab==='security'\?<AdminAccounts\/>:\s*<ClientPanel /);
 });
 
 test('la presentación incorpora carrusel accesible y cuadrícula móvil de dos columnas',()=>{
@@ -76,7 +84,7 @@ test('dashboard prioriza dos indicadores, modelos y después las acciones y secc
  assert.ok(order.every((i,n)=>i>=0&&(n===0||i>order[n-1])),order.join(','));
  assert.equal(componentSource('StockNow').includes('ev-zone ev-zone-catalog ev-stock-now'),true);
  assert.match(dashboard,/onClick=\{\(\)=>setTab\('booking'\)\}/);
- assert.match(dashboard,/onManage=\{canManage\?\(\)=>setTab\('catalog'\):null\}/);
+ assert.match(dashboard,/onManage=\{can\('productos'\)\?\(\)=>setTab\('catalog'\):null\}/);
  assert.match(dashboard,/onClick=\{\(\)=>setTab\('orders'\)\}/);
  assert.match(dashboard,/onClick=\{\(\)=>setTab\('payments'\)\}/);
  assert.match(dashboard,/<Notice type="error">/);

@@ -35,14 +35,16 @@ test('operaciones secundarias están plegadas sin deshabilitar el flujo express'
  assert.match(orders,/'Pago parcial \(abono\)':'Pagos registrados'/);
  assert.match(orders,/<details className="ev-order-link-details"/);
  assert.match(orders,/<details className="ev-order-print-details"/);
- assert.match(orders,/canManage&&o.status==='active'&&<div className="ev-order-next"[^>]*>\s*<OrderQuickActions compact/);
+ // 19-12-2026: cobrar y entregar es el permiso «aprobar»; editar, destino y anular son «anular».
+ assert.match(orders,/canApprove&&o.status==='active'&&<div className="ev-order-next"[^>]*>\s*<OrderQuickActions compact/);
 });
 test('modalidad de entrega e impresión conservan condiciones; un solo botón «Imprimir» para todos los pedidos',()=>{
  // UX-2 (D5): el documento (comprobante o etiqueta) se elige en la ventana de impresión.
  assert.match(orders,/o.status!=='voided'&&o.fulfillment_method!=='legacy'&&<button type="button" className="button button-outline" disabled=\{pageBusy\} onClick=\{\(\)=>onPrint\(o,customer\)\}>🖨 Imprimir<\/button>/);
  assert.equal((orders.match(/onPrint\(o,customer\)/g)||[]).length,1);
  assert.doesNotMatch(orders,/Vista previa de etiqueta de envío|Vista previa del comprobante|Imprimir etiqueta/);
- assert.match(orders,/canManage&&o.status==='active'&&<details className="ev-order-print-details" aria-label="Destino y modalidad del pedido">/);
+ assert.match(orders,/canVoid&&o.status==='active'&&<details className="ev-order-print-details" aria-label="Destino y modalidad del pedido">/);
+ assert.match(orders,/\{canApprove&&o\.status!=='voided'&&o\.fulfillment_method!=='legacy'&&<button type="button" className="button button-outline" disabled=\{pageBusy\} onClick=\{\(\)=>onPrint\(o,customer\)\}>/);
  assert.match(orders,/'Clasificar entrega para imprimir':'Destino y modalidad'/);
  assert.match(orders,/<OrderDeliveryEditor order=\{o\}/);
 });

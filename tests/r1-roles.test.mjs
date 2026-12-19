@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {accountAction,INVITE_ROLES} from '../web/lib/admin-account-contract.js';
 import {mfaNextStep} from '../web/lib/mfa-flow.js';
 import {workspaceSource,componentSource} from './workspace-source.mjs';
+import {sessionAccess,workspaceMenu} from '../web/lib/access.js';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const page=workspaceSource();
 const section=name=>componentSource(name);
@@ -38,11 +39,17 @@ test('servidor: is_evalia_admin excluye al vendedor y solo 9 operaciones aceptan
  assert.match(read('supabase/tests/097_r1_roles_vendedor.sql'),/seller cannot approve payments/);
 });
 test('interfaz por rol: menú del vendedor y acciones administrativas ocultas',()=>{
- assert.match(page,/seller&&!SELLER_TABS\.includes\(tab\)\?<Notice type="error">/);
+ // 19-12-2026: el menú sale de los accesos de la cuenta; una pestaña fuera del menú nunca se dibuja.
+ assert.deepEqual(workspaceMenu(sessionAccess({role:'seller',permissions:null})).map(([id])=>id),['home','booking','orders','customers']);
+ assert.match(page,/const menu=workspaceMenu\(access\);/);
+ assert.match(page,/const activeTab=menu\.some\(\(\[id\]\)=>id===tab\)\?tab:menu\[0\]\?\.\[0\]\?\?'';/);
+ assert.match(page,/!activeTab\?<Notice type="error">Tu cuenta no tiene secciones habilitadas/);
+ assert.doesNotMatch(page,/\btab==='(home|catalog|booking|orders|payments|stats|finance|security|customers)'\?/);
  const orders=section('Orders');
  // 13-12-2026: el vendedor también marca la preparación de su talla (decisión del propietario).
  assert.ok(orders.includes("{o.status==='active'&&!o.archived_at&&prepGroups.length?<span className=\"ev-preparation-groups\""),'preparación por talla para todo el personal');
- for(const guard of ["{canManage&&o.status==='active'&&<div className=\"ev-order-next\"","{canManage&&o.status==='active'&&<details className=\"ev-order-print-details\"","{canManage&&!o.archived_at&&<div className=\"ev-order-archive-action\"","{canManage&&<div className=\"ev-order-tools\"","{canManage&&o.status==='active'&&editReason&&<div className=\"ev-edit-blocked\"","{canManage&&editingId===o.id&&!editReason&&<OrderEditPanel"])
+ assert.ok(orders.includes("const canApprove=can('aprobar'),canVoid=can('anular'),canLinks=can('editarcli');"),'acciones por permiso');
+ for(const guard of ["{canApprove&&o.status==='active'&&<div className=\"ev-order-next\"","{canVoid&&o.status==='active'&&<details className=\"ev-order-print-details\"","{canVoid&&!o.archived_at&&<div className=\"ev-order-archive-action\"","{(canVoid||canApprove)&&<div className=\"ev-order-tools\"","{canVoid&&o.status==='active'&&editReason&&<div className=\"ev-edit-blocked\"","{canVoid&&editingId===o.id&&!editReason&&<OrderEditPanel","{canLinks&&<div id={'order-link-'+o.id}>"])
   assert.ok(orders.includes(guard),'falta guarda: '+guard);
  assert.ok(orders.includes('<PaymentForm targetId={o.id}'),'el vendedor puede informar pagos');
  assert.match(section('ClientPanel'),/\{canEdit&&<div className="ev-client-actions"><button/);

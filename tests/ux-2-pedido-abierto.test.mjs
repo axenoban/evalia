@@ -27,7 +27,7 @@ test('D2: «Marcar pagado» es la acción principal y «Pagado y entregado» la 
 test('aviso de pago sin revisar: botón «Revisar el pago» que abre Pagos',()=>{
  assert.match(compact,/pendingEvidence&&onReviewPayments&&<button type="button" className="button express-primary" disabled=\{busy\} onClick=\{onReviewPayments\}>Revisar el pago<\/button>/);
  assert.match(orders,/onReviewPayments=\{onReviewPayments\}/);
- assert.match(page,/onReviewPayments=\{\(\)=>navigate\('payments'\)\}/);
+ assert.match(page,/onReviewPayments=\{can\('pagos'\)\?\(\)=>navigate\('payments'\):null\}/);
 });
 
 test('D3: editar a la vista, motivo visible y enlace desactivable sin ampliar la regla de edición',()=>{
@@ -38,10 +38,10 @@ test('D3: editar a la vista, motivo visible y enlace desactivable sin ampliar la
  assert.match(orders,/No se puede editar: \{editReason\.charAt\(0\)\.toLowerCase\(\)\+editReason\.slice\(1\)\}\./);
  // Desactivar el enlace usa la revocación existente, con confirmación, y luego abre la edición.
  assert.match(orders,/const linkBlocksEdit=editReason==='Tiene un enlace privado activo';/);
- assert.match(orders,/linkBlocksEdit&&<button type="button" className="button button-outline" disabled=\{pageBusy\}/);
+ assert.match(orders,/linkBlocksEdit&&canLinks&&<button type="button" className="button button-outline" disabled=\{pageBusy\}/);
  assert.match(orders,/severity:'warning',title:'Desactivar enlace privado'/);
  assert.match(orders,/if\(await onRevokeLink\(o\.id\)\)setEditingId\(o\.id\);/);
- assert.match(orders,/canManage&&editingId===o\.id&&!editReason&&<OrderEditPanel/);
+ assert.match(orders,/canVoid&&editingId===o\.id&&!editReason&&<OrderEditPanel/);
  // El enlace avisa que bloquea la edición solo mientras todavía se puede editar.
  assert.match(orders,/o\.status==='active'&&!editReason&&<small>Al activar el enlace ya no se puede editar el pedido<\/small>/);
 });

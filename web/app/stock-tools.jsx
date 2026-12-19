@@ -1,9 +1,9 @@
 'use client';
 // Productos → «Cargar llegada» y «Conteo de feria» (15-12-2026). Una sola operación de stock para varios modelos.
-// El costo por docena solo lo ve y escribe el propietario (RLS + servidor); el administrador carga sin ver costos.
+// Desde 19-12-2026 el costo ya no se escribe por modelo: sale de la ficha de su talla (Finanzas · Costos por talla).
 
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {loadDaySummary,loadModelCosts} from '../lib/api.js';
+import {loadDaySummary} from '../lib/api.js';
 import {arrivalPlan,arrivalText,batchItems,countPlan,dozensText,groupLabel} from '../lib/stock-batch.js';
 import {formatAvailableDozens} from '../lib/dashboard-presentation.js';
 import {normalizeSize,productSizes} from '../lib/product-data.js';
@@ -14,7 +14,6 @@ import {useConfirmation} from './confirmation-dialog.jsx';
 import {Field,Notice,uuid} from './ui-common.jsx';
 import {UiIcon} from './brand.jsx';
 
-const COST=/^\d{1,6}(?:[.,]\d{1,2})?$/;
 const sortModels=list=>[...list].sort((a,b)=>a.name.localeCompare(b.name,'es')||String(a.size_label).localeCompare(String(b.size_label),'es'));
 function Filters({sizes,size,setSize,search,setSearch,label}){
  return <div className="ev-stock-tool-filters">
@@ -30,49 +29,28 @@ function GroupTotals({groups,units,value,extra}){
  </div>;
 }
 
-export function StockArrival({data,onSave,onRegisterModel,busy,canSeeCosts=false}){
+export function StockArrival({data,onSave,onRegisterModel,busy}){
  const {ask}=useConfirmation();
  const models=useMemo(()=>sortModels(data.models.filter(m=>m.is_active)),[data.models]);
  const sizes=useMemo(()=>productSizes(models),[models]);
  const [rows,setRows]=useState({}),[search,setSearch]=useState(''),[size,setSize]=useState('all'),[error,setError]=useState(''),[hint,setHint]=useState('');
- const [costs,setCosts]=useState(null),[costDrafts,setCostDrafts]=useState({}),[today,setToday]=useState(null);
+ const [today,setToday]=useState(null);
  const requestIds=useRef(new Map());
  useEffect(()=>{let live=true;loadDaySummary().then(d=>{if(live)setToday(d?.arrivals??null);}).catch(()=>{if(live)setToday(null);});return ()=>{live=false;};},[data]);
- useEffect(()=>{
-  if(!canSeeCosts)return;
-  let live=true;
-  loadModelCosts().then(map=>{if(live)setCosts(map);}).catch(e=>{if(live){setCosts(new Map());setError(e.message);}});
-  return ()=>{live=false;};
- },[canSeeCosts,data]);
  const plan=useMemo(()=>arrivalPlan(models,data.stock,rows),[models,data.stock,rows]);
- const costChanges=useMemo(()=>{
-  if(!canSeeCosts||!costs)return {items:[],errors:[]};
-  const items=[],errors=[];
-  for(const [id,text] of Object.entries(costDrafts)){
-   const model=models.find(m=>m.id===id);if(!model)continue;
-   const raw=String(text).trim(),prev=costs.get(id);
-   if(!raw){if(prev!==undefined)items.push({modelId:id,costDozen:null});continue;}
-   if(!COST.test(raw)){errors.push(model.name+': costo inválido (ej. 240 o 240,50).');continue;}
-   const value=Number(raw.replace(',','.'));
-   if(value!==prev)items.push({modelId:id,costDozen:value});
-  }
-  return {items,errors};
- },[canSeeCosts,costs,costDrafts,models]);
  const visible=models.filter(m=>rows[m.id]?.dozens||rows[m.id]?.units||((size==='all'||normalizeSize(m.size_label)===size)&&matchesSearch(m.name+' '+m.size_label,search)));
  const shown=search||size!=='all'?visible:visible.slice(0,60);
  function change(id,key,value){setError('');setHint('');requestIds.current.clear();setRows(r=>({...r,[id]:{...r[id],[key]:value}}));}
  async function save(){
   setError('');setHint('');
-  const problems=[...plan.errors,...costChanges.errors];
-  if(problems.length){setError(problems.join(' '));return;}
-  if(!plan.lines.length&&!costChanges.items.length){setError('Escribe las docenas que llegaron de al menos un modelo.');return;}
+  if(plan.errors.length){setError(plan.errors.join(' '));return;}
+  if(!plan.lines.length){setError('Escribe las docenas que llegaron de al menos un modelo.');return;}
   if(!await ask({severity:'warning',title:'Guardar llegada',message:'Se sumará al stock libre de cada modelo. Coteja los totales con la nota del proveedor antes de confirmar.',
-   facts:[...(plan.lines.length?[{label:'Modelos',value:String(plan.lines.length)},{label:'Total',value:dozensText(plan.units)+' ('+plan.units+' prendas)'},...plan.groups.map(g=>({label:g.label,value:dozensText(g.units)}))]:[]),
-    ...(costChanges.items.length?[{label:'Costos a guardar',value:String(costChanges.items.length)}]:[])],
+   facts:[{label:'Modelos',value:String(plan.lines.length)},{label:'Total',value:dozensText(plan.units)+' ('+plan.units+' prendas)'},...plan.groups.map(g=>({label:g.label,value:dozensText(g.units)}))],
    confirmLabel:'Guardar llegada'}))return;
   const items=batchItems(plan.lines,'add',requestIds.current,uuid);
-  const ok=await onSave({items,costs:costChanges.items,success:plan.lines.length?'Llegada guardada: '+plan.units+' prendas en '+plan.lines.length+(plan.lines.length===1?' modelo.':' modelos.'):'Costos guardados.'});
-  if(ok){requestIds.current.clear();setRows({});setCostDrafts({});setHint(plan.lines.length?'Llegada registrada. El total de hoy se actualizó abajo.':'Costos actualizados.');}
+  const ok=await onSave({items,success:'Llegada guardada: '+plan.units+' prendas en '+plan.lines.length+(plan.lines.length===1?' modelo.':' modelos.')});
+  if(ok){requestIds.current.clear();setRows({});setHint('Llegada registrada. El total de hoy se actualizó abajo.');}
  }
  async function copy(){
   try{await navigator.clipboard.writeText(arrivalText(plan,boliviaDay(new Date())));setHint('Resumen copiado.');}catch{setHint('No se pudo copiar en este navegador.');}
@@ -84,13 +62,12 @@ export function StockArrival({data,onSave,onRegisterModel,busy,canSeeCosts=false
   </header>
   <Filters sizes={sizes} size={size} setSize={setSize} search={search} setSearch={setSearch} label="Buscar modelo de la llegada"/>
   <div className="ev-stock-rows" role="list">
-   {shown.map(m=>{const r=rows[m.id]??{},s=data.stock[m.id]??{},cost=costs?.get(m.id);
+   {shown.map(m=>{const r=rows[m.id]??{},s=data.stock[m.id]??{};
     return <div className={'ev-stock-row'+(r.dozens||r.units?' has-value':'')} role="listitem" key={m.id}>
      <span className="ev-stock-row-name"><strong>{m.name}</strong><small>Talla {m.size_label} · {formatBs(centsFromBs(m.price_dozen_bs))}/doc. · libres {formatAvailableDozens(Number(s.available??0))}</small></span>
      <span className="ev-stock-row-inputs">
       <label><span>Docenas</span><input inputMode="numeric" value={r.dozens??''} disabled={busy||s.blocked} aria-label={'Docenas que llegaron de '+m.name+' '+m.size_label} onChange={e=>change(m.id,'dozens',e.target.value.replace(/\D/g,''))}/></label>
       <label><span>Sueltas</span><input inputMode="numeric" value={r.units??''} disabled={busy||s.blocked} aria-label={'Prendas sueltas de '+m.name+' '+m.size_label} onChange={e=>change(m.id,'units',e.target.value.replace(/\D/g,''))}/></label>
-      {canSeeCosts&&<label className="ev-stock-cost"><span>Costo/doc.</span><input inputMode="decimal" value={costDrafts[m.id]??(cost===undefined?'':String(cost))} disabled={busy||!costs} placeholder="Bs" aria-label={'Costo por docena de '+m.name+' '+m.size_label} onChange={e=>{setError('');setCostDrafts(d=>({...d,[m.id]:e.target.value}));}}/></label>}
      </span>
     </div>;})}
    {!shown.length&&<p className="muted">Ningún modelo coincide. Si es nuevo, regístralo con «＋ Modelo nuevo»: su stock inicial cuenta como llegada de hoy.</p>}
@@ -103,9 +80,8 @@ export function StockArrival({data,onSave,onRegisterModel,busy,canSeeCosts=false
   <div className="ev-sticky-actions" aria-label="Total y guardado de la llegada">
    {error&&<p className="form-error" role="alert">{error}</p>}
    <div className="ev-sticky-summary"><span>Total</span><strong>{dozensText(plan.units)}</strong><small>{plan.units} prendas{plan.value!==undefined?' · '+formatBs(plan.value):''}</small></div>
-   <button type="button" className="button button-primary" disabled={busy||(!plan.lines.length&&!costChanges.items.length)} onClick={save}>{busy?'Guardando…':plan.lines.length||!costChanges.items.length?'Guardar llegada':'Guardar costos'}</button>
+   <button type="button" className="button button-primary" disabled={busy||!plan.lines.length} onClick={save}>{busy?'Guardando…':'Guardar llegada'}</button>
   </div>
-  {canSeeCosts&&<p className="small-note">El costo por docena solo lo ves tú (propietario); se usa para la ganancia estimada en Estadísticas.</p>}
   {today&&today.units>0&&<div className="ev-stock-today"><strong>Llegadas registradas hoy:</strong> {dozensText(today.units)} ({today.units} prendas)
    {Object.entries(today.groups??{}).map(([g,u])=><span key={g}> · {groupLabel(g)}: {dozensText(u)}</span>)}
    <small> Incluye modelos nuevos con stock inicial y reposiciones del día.</small></div>}
@@ -130,7 +106,7 @@ export function StockCount({data,onSave,busy}){
    facts:[{label:'Modelos con cambios',value:String(plan.lines.length)},{label:'Vendidas',value:plan.sold+' prendas'},{label:'Estimado',value:formatBs(plan.value)},...(plan.restocked?[{label:'Repuestas',value:plan.restocked+' prendas'}]:[])],
    confirmLabel:'Guardar conteo'}))return;
   const items=batchItems(plan.lines,'set_available',requestIds.current,uuid);
-  const ok=await onSave({items,costs:[],success:'Conteo guardado: '+plan.sold+' prendas vendidas ('+formatBs(plan.value)+').'});
+  const ok=await onSave({items,success:'Conteo guardado: '+plan.sold+' prendas vendidas ('+formatBs(plan.value)+').'});
   if(ok){requestIds.current.clear();setCounts({});setHint('Conteo registrado. Las ventas físicas aparecen en el Resumen del día y en Estadísticas.');}
  }
  return <section className="surface pad ev-stock-tool" aria-label="Conteo de feria">

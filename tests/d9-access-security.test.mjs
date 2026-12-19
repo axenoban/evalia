@@ -28,7 +28,10 @@ test('refrescar exige misma identidad y autorización antes de consultar el espa
  // 14-12-2026: el rol se pide junto con la autorización; ninguna lectura del espacio antes de confirmar el acceso.
  assert.ok(refresh.indexOf('await loadWorkspace(previous)')>refresh.indexOf('if(!permitted)'));
  assert.ok(refresh.indexOf('loadWorkspaceLight(previous)')>refresh.indexOf('if(!permitted)'));
- assert.ok(refresh.indexOf("get_evalia_my_role")>refresh.indexOf('await authUser()'));
+ // 19-12-2026: el rol llega junto con los accesos de la cuenta; sin la función nueva (base anterior) se usa el rol.
+ assert.ok(refresh.indexOf("loadMyAccess()")>refresh.indexOf('await authUser()'));
+ assert.match(api,/const db=client\(\),result=await db\.rpc\('get_evalia_my_access'\);/);
+ assert.match(api,/if\(!missingFunction\(result\.error\)\)throw rpcError\(result\.error,'Accesos'\);\n const legacy=await db\.rpc\('get_evalia_my_role'\);/);
  // Modo bloqueante: cancela confirmaciones y numera la verificación; segundo plano conserva la ventana abierta.
  assert.match(refresh,/if\(generation===refreshGeneration\.current\)\{\s*if\(!background\)cancelConfirmation\(\);/);
  assert.match(refresh,/setData\(\{\.\.\.snapshot,refreshKind:background\?'background':'blocking',blockingSeq:seq\}\)/);

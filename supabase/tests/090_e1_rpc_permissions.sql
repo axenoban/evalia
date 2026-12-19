@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
-select plan(250);
+select plan(278);
 -- Inventario cerrado: toda ampliación exige revisión explícita.
 create temporary table e1_expected(sig text primary key, authenticated boolean, service boolean);
 insert into e1_expected values
@@ -76,8 +76,17 @@ insert into e1_expected values
  ('public.quick_evalia_checkout_with_method(uuid,text,uuid,text,text,boolean,boolean)',true,false),
  ('public.adjust_evalia_inventory_batch(jsonb)',true,false),
  ('public.get_evalia_day_summary(date)',true,false),
- ('public.set_evalia_model_costs(jsonb)',true,false);
-select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef),65,'Inventario de SECURITY DEFINER');
+ ('public.set_evalia_model_costs(jsonb)',true,false),
+ -- Accesos por usuario (19-12-2026): evalia_can/get_evalia_my_access leen la propia sesión; listar y cambiar accesos
+ -- exigen propietario (cambiar, además, reautenticación); costos por talla exigen vercostos (leer) o fichas (guardar).
+ ('public.evalia_can(text)',true,false),
+ ('public.get_evalia_my_access()',true,false),
+ ('public.list_evalia_member_access()',true,false),
+ ('public.set_evalia_member_access(uuid,text[])',true,false),
+ ('public.get_evalia_cost_overview()',true,false),
+ ('public.save_evalia_size_cost_sheet(text,jsonb,integer,uuid)',true,false),
+ ('public.record_evalia_fabric_price(jsonb,uuid)',true,false);
+select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef),72,'Inventario de SECURITY DEFINER');
 select is((select count(*)::integer from e1_expected e where to_regprocedure(e.sig) is null),0,'Todas las firmas existen');
 select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef and not coalesce(p.proconfig @> array['search_path=""'],false)),0,'Todas tienen search_path vacío');
 select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace cross join lateral aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a where n.nspname='public' and p.prosecdef and a.grantee=0 and a.privilege_type='EXECUTE'),0,'Ninguna concede EXECUTE a PUBLIC');
@@ -93,6 +102,8 @@ select is(public.is_evalia_owner(),false,'Sin perfil no es owner');
 select is(public.can_manage_evalia_accounts(),false,'Sin perfil no gestiona cuentas');
 select is(public.is_evalia_staff(),false,'Sin perfil no es personal');
 select is(public.get_evalia_my_role(),null,'Sin perfil no tiene rol');
+select is(public.evalia_can('resumen'),false,'Sin perfil no tiene permisos');
+select is(public.get_evalia_my_access(),null,'Sin perfil no tiene accesos');
 select throws_ok('select public.adjust_model_inventory(null::uuid,null::text,null::integer,null::bigint,null::uuid)','42501',null,'Sin perfil: adjust_model_inventory denegada');
 select throws_ok('select public.archive_evalia_model(null::uuid,null::timestamp with time zone)','42501',null,'Sin perfil: archive_evalia_model denegada');
 select throws_ok('select public.archive_evalia_order(null::uuid,null::text)','42501',null,'Sin perfil: archive_evalia_order denegada');
@@ -138,6 +149,11 @@ select throws_ok('select public.quick_evalia_checkout_with_method(null::uuid,nul
 select throws_ok('select public.adjust_evalia_inventory_batch(null::jsonb)','42501',null,'Sin perfil: adjust_evalia_inventory_batch denegada');
 select throws_ok('select public.get_evalia_day_summary(null::date)','42501',null,'Sin perfil: get_evalia_day_summary denegada');
 select throws_ok('select public.set_evalia_model_costs(null::jsonb)','42501',null,'Sin perfil: set_evalia_model_costs denegada');
+select throws_ok('select * from public.list_evalia_member_access()','42501',null,'Sin perfil: list_evalia_member_access denegada');
+select throws_ok('select public.set_evalia_member_access(null::uuid,null::text[])','42501',null,'Sin perfil: set_evalia_member_access denegada');
+select throws_ok('select public.get_evalia_cost_overview()','42501',null,'Sin perfil: get_evalia_cost_overview denegada');
+select throws_ok('select public.save_evalia_size_cost_sheet(null::text,null::jsonb,null::integer,null::uuid)','42501',null,'Sin perfil: save_evalia_size_cost_sheet denegada');
+select throws_ok('select public.record_evalia_fabric_price(null::jsonb,null::uuid)','42501',null,'Sin perfil: record_evalia_fabric_price denegada');
 -- list_evalia_admins: pruebas de rol operador existentes y refuerzo MFA pendiente.
 -- set_evalia_operator_active: pruebas de rol operador existentes y refuerzo MFA pendiente.
 -- update_evalia_qr: pruebas de rol operador existentes y refuerzo MFA pendiente.

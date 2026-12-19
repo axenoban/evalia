@@ -22,6 +22,7 @@ import {BulkArchiveCompleted,OrderFilterChips,PreparationPanel,ShippingPanel,use
 import {READY_WARNING_DAYS,daysSince,readyLabel,readyMessage,whatsappLink} from '../lib/ready-orders.js';
 import {workspaceDestinations} from '../lib/shipping.js';
 import {ARCHIVE_FILTERS,BOARD_ID_LIMIT,ORDER_FILTERS} from '../lib/order-board.js';
+import {allowAll} from '../lib/access.js';
 
 const ORDER_LABELS=Object.fromEntries(ORDER_FILTERS),ARCHIVE_LABELS=Object.fromEntries(ARCHIVE_FILTERS);
 
@@ -320,8 +321,11 @@ function OrderEditPanel({order,data,busy,onSave,onCancel}){
   </div>
  </form>;
 }
-function Orders({data:workspace,focusOrder,onClearFocus,onRepeat,onReport,onComplete,onQuick,onIssueLink,onRevokeLink,onConvertLegacy,onUpdateFulfillment,onPrint,onPrintLabels,onEdit,onArchiveOrder,onArchiveCompleted,onPreparation,onReviewPayments,busy,canManage=true}){
+function Orders({data:workspace,focusOrder,onClearFocus,onRepeat,onReport,onComplete,onQuick,onIssueLink,onRevokeLink,onConvertLegacy,onUpdateFulfillment,onPrint,onPrintLabels,onEdit,onArchiveOrder,onArchiveCompleted,onPreparation,onReviewPayments,busy,can=allowAll}){
  const {ask}=useConfirmation();
+ // Accesos por usuario: aprobar (cobros, entregas, completar, imprimir y avisar), anular (editar, entrega, anular y
+ // archivar) y editarcli (enlace privado). El servidor vuelve a validar cada acción.
+ const canApprove=can('aprobar'),canVoid=can('anular'),canLinks=can('editarcli');
  const destinations=useMemo(()=>workspaceDestinations(workspace),[workspace.customers,workspace.orders]);// eslint-disable-line react-hooks/exhaustive-deps
  const now=Date.now();
  const [editingId,setEditingId]=useState(null),[linkOpen,setLinkOpen]=useState(null);
@@ -350,7 +354,7 @@ function Orders({data:workspace,focusOrder,onClearFocus,onRepeat,onReport,onComp
  const filterLabel=(showArchived?ARCHIVE_LABELS:ORDER_LABELS)[filter];
  return <><header className="ev-orders-heading"><p className="eyebrow">{showArchived?'HISTORIAL COMERCIAL':'PEDIDOS CONFIRMADOS'}</p><h1>{showArchived?'Pedidos archivados':'Pedidos'}</h1></header>
   {focusOrder&&<button type="button" className="button button-outline" onClick={()=>{onClearFocus();list.clear();}}>Ver todos los pedidos</button>}
-  {canManage&&!showArchived&&!focusOrder&&<LegacyCommitments data={workspace} onConvert={onConvertLegacy} busy={busy}/>}
+  {canVoid&&!showArchived&&!focusOrder&&<LegacyCommitments data={workspace} onConvert={onConvertLegacy} busy={busy}/>}
   {/* UX-1: búsqueda y botón «Filtros» en una sola fila; la hoja reúne estado (con conteos), fecha y registros. */}
   <div className="ev-search-row">
    {!focusOrder&&<label className="search ev-order-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="Buscar pedidos por cliente" placeholder="Buscar por cliente o WhatsApp…" value={search} onChange={e=>setSearch(e.target.value)}/></label>}
@@ -361,9 +365,9 @@ function Orders({data:workspace,focusOrder,onClearFocus,onRepeat,onReport,onComp
   </div>
   {tooMany&&<p className="small-note" role="status">{matched.length} clientes coinciden con «{query}». Escribe más letras o el número de WhatsApp para filtrar los pedidos.</p>}
   {!focusOrder&&!showArchived&&<PreparationPanel board={prep.board} error={prep.error} colors={workspace.colors} customers={workspace.customers} onPreparation={onPreparation} busy={busy}/>}
-  {canManage&&onPrintLabels&&!focusOrder&&!showArchived&&<ShippingPanel board={prep.board} customers={workspace.customers} onPrintLabels={onPrintLabels} busy={busy}/>}
+  {canApprove&&onPrintLabels&&!focusOrder&&!showArchived&&<ShippingPanel board={prep.board} customers={workspace.customers} onPrintLabels={onPrintLabels} busy={busy}/>}
   {!focusOrder&&<OrderFilterChips archived={showArchived} value={filter} onChange={changeFilter} busy={busy} counts={showArchived?null:prep.summary?.counts}/>}
-  {!focusOrder&&!showArchived&&filter==='completed'&&canManage&&onArchiveCompleted&&<BulkArchiveCompleted count={prep.summary?.counts.completed} onArchive={onArchiveCompleted} busy={busy}/>}
+  {!focusOrder&&!showArchived&&filter==='completed'&&canVoid&&onArchiveCompleted&&<BulkArchiveCompleted count={prep.summary?.counts.completed} onArchive={onArchiveCompleted} busy={busy}/>}
   {waitingIds&&<p className="small-note" role="status">{tooManyMissing?'Hay más de '+BOARD_ID_LIMIT+' pedidos con esa talla pendiente; usa «Por preparar».':prep.error?'No se pudo calcular qué falta preparar: '+prep.error:'Calculando qué falta preparar…'}</p>}
   {list.loading&&!waitingIds&&<p className="small-note" role="status">{list.refreshing?'Actualizando pedidos; las acciones quedan temporalmente desactivadas.':'Cargando página de pedidos…'}</p>}
   {list.error&&<div role="alert" className="surface pad"><p>No se pudieron actualizar los pedidos. {view?'Los datos visibles no están verificados. ':''}{list.error}</p><button type="button" className="button button-outline" disabled={busy} onClick={list.retry}>Reintentar</button></div>}
@@ -429,29 +433,29 @@ function Orders({data:workspace,focusOrder,onClearFocus,onRepeat,onReport,onComp
         <small>Abonos aprobados: {formatBs(amountCents(finance.approved))}</small>}
       </div>}
       {/* UX-2: el cobro primero; luego Editar, Imprimir y Avisar; los plegables siguen el orden del propietario. */}
-      {canManage&&o.status==='active'&&<div className="ev-order-next" aria-label="Acciones principales del pedido">
+      {canApprove&&o.status==='active'&&<div className="ev-order-next" aria-label="Acciones principales del pedido">
        <OrderQuickActions compact order={o} finance={finance} delivery={delivery}
         payments={relatedPayments} onQuick={onQuick} onReviewPayments={onReviewPayments} busy={pageBusy}/>
        {/* Solo aparece cuando ya se puede cerrar: pago total aprobado, sin exceso y todo entregado. */}
        {Number(finance.pending)===0&&Number(finance.excess)===0&&Number(delivery.remaining)===0&&<button className="button button-primary" type="button"
         disabled={pageBusy} onClick={()=>onComplete(o.id)}>✓ Marcar COMPLETADO</button>}
       </div>}
-      {canManage&&<div className="ev-order-tools" role="group" aria-label="Herramientas del pedido">
-       {o.status==='active'&&<button type="button" className="button button-outline ev-order-edit-button" disabled={pageBusy||Boolean(editReason)} aria-expanded={editingId===o.id}
+      {(canVoid||canApprove)&&<div className="ev-order-tools" role="group" aria-label="Herramientas del pedido">
+       {canVoid&&o.status==='active'&&<button type="button" className="button button-outline ev-order-edit-button" disabled={pageBusy||Boolean(editReason)} aria-expanded={editingId===o.id}
         onClick={()=>setEditingId(current=>current===o.id?null:o.id)}>{editingId===o.id?'Cerrar edición':'✎ Editar pedido'}</button>}
-       {o.status!=='voided'&&o.fulfillment_method!=='legacy'&&<button type="button" className="button button-outline" disabled={pageBusy} onClick={()=>onPrint(o,customer)}>🖨 Imprimir</button>}
-       {readyDays!==null&&customer?.whatsapp&&<a className="button button-outline ev-ready-notify" target="_blank" rel="noopener noreferrer"
+       {canApprove&&o.status!=='voided'&&o.fulfillment_method!=='legacy'&&<button type="button" className="button button-outline" disabled={pageBusy} onClick={()=>onPrint(o,customer)}>🖨 Imprimir</button>}
+       {canApprove&&readyDays!==null&&customer?.whatsapp&&<a className="button button-outline ev-ready-notify" target="_blank" rel="noopener noreferrer"
         href={whatsappLink(customer.whatsapp,readyMessage({customer,order:o,balanceCents:amountCents(finance.pending??0)}))}>💬 Avisar: pedido listo</a>}
       </div>}
       {/* D3: no se amplía la edición; el motivo queda a la vista y el enlace activo puede desactivarse para editar. */}
-      {canManage&&o.status==='active'&&editReason&&<div className="ev-edit-blocked">
+      {canVoid&&o.status==='active'&&editReason&&<div className="ev-edit-blocked">
        <p className="ev-edit-restriction">No se puede editar: {editReason.charAt(0).toLowerCase()+editReason.slice(1)}.</p>
-       {linkBlocksEdit&&<button type="button" className="button button-outline" disabled={pageBusy} onClick={async()=>{
+       {linkBlocksEdit&&canLinks&&<button type="button" className="button button-outline" disabled={pageBusy} onClick={async()=>{
         if(!await ask({severity:'warning',title:'Desactivar enlace privado',message:'El cliente ya no podrá abrir el enlace actual. Después de editar puedes crear un enlace nuevo y enviárselo.',facts:[{label:'Cliente',value:customer?.name||'Cliente'}],confirmLabel:'Desactivar enlace'}))return;
         if(await onRevokeLink(o.id))setEditingId(o.id);
        }}>Desactivar enlace para editar</button>}
       </div>}
-      {canManage&&editingId===o.id&&!editReason&&<OrderEditPanel key={o.id+'-'+o.revision}
+      {canVoid&&editingId===o.id&&!editReason&&<OrderEditPanel key={o.id+'-'+o.revision}
        order={o} data={data} busy={pageBusy} onCancel={()=>setEditingId(null)}
        onSave={async params=>{const ok=await onEdit(params);if(ok)setEditingId(null);return ok;}}/>}
       {Number(finance.excess)>0&&<Notice type="error">Existe exceso de pago para conciliación: {formatBs(amountCents(finance.excess))}. No se puede cerrar automáticamente.</Notice>}
@@ -484,13 +488,13 @@ function Orders({data:workspace,focusOrder,onClearFocus,onRepeat,onReport,onComp
         {o.status==='completed'&&<p className="small-note">Pedido completado: pago acreditado y retirada total registrados. El enlace privado queda inactivo.</p>}
        </div>
       </details>
-      {canManage&&<div id={'order-link-'+o.id}>
+      {canLinks&&<div id={'order-link-'+o.id}>
       <details className="ev-order-link-details" open={linkOpen===o.id} onToggle={e=>{const opened=e.currentTarget.open;setLinkOpen(current=>opened?o.id:current===o.id?null:current);}}>
        <summary><strong className="ev-link-summary-title">WhatsApp y enlace privado{o.status==='active'&&!editReason&&<small>Al activar el enlace ya no se puede editar el pedido</small>}</strong><span aria-hidden="true">⌄</span></summary>
        {!o.archived_at&&<OrderLinkPanel order={o} data={data} onIssue={onIssueLink} onRevoke={onRevokeLink} busy={pageBusy}/>}
       </details>
       </div>}
-      {canManage&&o.status==='active'&&<details className="ev-order-print-details" aria-label="Destino y modalidad del pedido">
+      {canVoid&&o.status==='active'&&<details className="ev-order-print-details" aria-label="Destino y modalidad del pedido">
        <summary>{o.fulfillment_method==='legacy'?'Clasificar entrega para imprimir':'Destino y modalidad'} <span aria-hidden="true">⌄</span></summary>
        <section className="order-shipping-panel ev-order-shipping" aria-label="Destino y modalidad">
         {o.fulfillment_method==='shipping'&&<p>Destino: {o.shipping_destination}</p>}
@@ -501,8 +505,8 @@ function Orders({data:workspace,focusOrder,onClearFocus,onRepeat,onReport,onComp
       <details className="ev-order-more">
        <summary>Más opciones</summary>
        <div className="ev-order-more-body">
-      <button type="button" className="button button-outline" disabled={pageBusy||o.status==='voided'} onClick={()=>onRepeat(o)}>Repetir como nuevo pedido</button>
-      {canManage&&!o.archived_at&&<div className="ev-order-archive-action">
+      {can('nuevo')&&<button type="button" className="button button-outline" disabled={pageBusy||o.status==='voided'} onClick={()=>onRepeat(o)}>Repetir como nuevo pedido</button>}
+      {canVoid&&!o.archived_at&&<div className="ev-order-archive-action">
         <button type="button" className="button ev-archive-button" disabled={pageBusy||!canArchive} onClick={async()=>{
          const explanation=o.status==='active'?'Anular este pedido libera las prendas comprometidas y desactiva su enlace.':'Archivar este pedido solo lo oculta. Conserva los cobros y las entregas registrados.';
          const decision=await ask({severity:o.status==='active'?'critical':'warning',title:o.status==='active'?'Anular pedido':'Archivar pedido',message:explanation,facts:[{label:'Cliente',value:customer?.name||'Cliente'},{label:'Total',value:formatBs(total)}],reasonRequired:true,confirmLabel:o.status==='active'?'Anular pedido':'Archivar pedido'});
