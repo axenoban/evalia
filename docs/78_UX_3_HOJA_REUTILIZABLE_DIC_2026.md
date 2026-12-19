@@ -1,6 +1,6 @@
 # UX-3 · Dónde conviene la hoja de filtros (19-12-2026)
 
-Estado: **análisis y propuesta. No hay cambios de código.** Ninguna propuesta se implementa hasta que el propietario decida (sección 8).
+Estado: **U1 a U6 aprobados por el propietario el 19-12-2026 («Apruebo los u1 al u6 para vista previa») e implementados en la vista previa.** No están en producción. La implementación y su verificación están en la sección 10.
 
 Rama de trabajo: `claude/epic-cerf-0tu9dr`. Base: `4ceb767`, igual en `dev/evalia-core` y `main`.
 
@@ -232,3 +232,65 @@ En los tres anchos hubo 0 errores de página.
   - movimientos de stock y sus tipos.
 - **Funciones de la base de datos y permisos:** ninguna cambia.
 - **Área de seguridad y vista de clientes:** excluidas por decisión del propietario.
+
+## 10. Implementación y verificación (19-12-2026)
+
+### Qué se cambió
+
+- **U6 · Hoja reutilizable** (`web/app/sheet-dialog.jsx`):
+  - es la misma hoja de los filtros, separada de `RecordListControls`; los filtros de Pedidos, Productos, Pagos y Clientes la usan sin cambios visibles;
+  - si hay cambios sin guardar, Escape o tocar fuera preguntan «Descartar cambios»; la «×» y «Cancelar» cierran directamente porque son explícitos;
+  - al cerrarse (también al guardar), el foco vuelve al botón que la abrió;
+  - los botones del pie deshabilitados ahora se ven deshabilitados.
+- **U1 · Hoja «Agregar modelo»** en Editar pedido:
+  - botón «＋ Agregar modelo» con el número de modelos con stock;
+  - chips «★ Nuevos (n)», «Todas» y tallas, y búsqueda;
+  - mismo orden y mismas reglas que antes: primero lo nuevo o con stock nuevo, y nunca modelos sin el mínimo libre;
+  - tocar una fila agrega el modelo («✓ Agregado»); otro toque lo quita;
+  - pie: «Quitar agregados» y «Listo · N agregados»; al cerrar, el último modelo agregado queda desplegado y a la vista.
+- **U2 · Editar pedido compacto:**
+  - los modelos del pedido empiezan plegados; «Editar» despliega uno, como en Nuevo pedido. El texto del botón es «Editar», igual que en Nuevo pedido, para que el mismo componente diga lo mismo en ambas pantallas;
+  - un modelo con datos por corregir queda siempre desplegado;
+  - pie fijo con «Total propuesto», «Cancelar» y «Guardar cambios» (botones de 44 px), encima de la barra inferior del teléfono;
+  - la tarjeta del pedido pasa de `overflow:hidden` a `overflow:clip`: recorta igual, pero permite el pie fijo.
+- **U3 · «Ajustar stock» en hoja:**
+  - cifras actuales (Publicadas, Comprometidas, Disponibles), «Movimiento» en 4 filas de 48 px con una breve explicación, «Cantidad» con Docenas/Prendas y − / +, y el recuadro de efecto de siempre;
+  - pie: «Cancelar» y «Guardar ajuste»; al guardar con éxito la hoja se cierra;
+  - mismas operaciones, cálculo y confirmación de «Corregir error de carga».
+- **U4 · Cargar llegada y Conteo:**
+  - la lista ya no tiene desplazamiento propio;
+  - pie fijo en una fila: total (o vendidas) a la izquierda y «Guardar llegada» / «Guardar conteo» a la derecha; los errores aparecen dentro del pie;
+  - el detalle por talla y «Copiar resumen» siguen debajo de la lista.
+- **U5 · Editar producto y Registrar producto:** el botón de guardar queda fijo abajo. Es el mismo formulario para ambas pantallas.
+
+No cambian reglas de negocio, funciones de la base de datos, permisos ni textos de confirmación.
+
+**Lo que no se hizo:** convertir «Incluir agotados» de Conteo en un chip. Era opcional en la sección 6.5 y no estaba en la tabla aprobada.
+
+### Pruebas
+
+- `npm run check`: **328 de 328** (antes 323). Nuevo archivo `tests/ux-3-hoja.test.mjs` con 5 pruebas.
+- Cuatro pruebas existentes se actualizaron porque el código cambió de lugar, con las mismas comprobaciones:
+  - `paquete-b-distribucion`: el diálogo y su cierre ahora están en `sheet-dialog.jsx`;
+  - `paquete-a-usabilidad` y `orders-edit-ui`: la búsqueda, el orden y los mensajes de «Agregar modelo» ahora están en `AddModelSheet`;
+  - `stock-disponibles`: la lista de movimientos tiene una tercera columna con la explicación.
+- `next build`: correcto. Prueba del Excel: correcta.
+
+### Recorridos probados en el navegador (datos ficticios locales)
+
+Código real contra el servidor simulado, a 360, 768 y 1280 px: **39 de 39 comprobaciones correctas en cada ancho**, sin errores de página ni desbordamiento horizontal.
+
+- Editar pedido: modelos plegados; «Editar» despliega uno; pie fijo exactamente encima de la barra inferior (64 px en teléfono); hoja con chips, orden correcto y sin desplazamiento propio; agregar, quitar, «★ Nuevos», búsqueda sin resultados, «Listo», Escape y «Quitar agregados»; «Guardar cambios» pide la misma confirmación y llama `revise_evalia_order`.
+- Ajustar stock: la tarjeta no cambia de alto (321 px en teléfono, 332 px en PC; antes llegaba a 786 px en PC); sin cambios, Escape cierra; con cambios, Escape y tocar fuera preguntan; «Cancelar» conserva lo escrito; «Descartar» cierra y devuelve el foco; «Guardar ajuste» llama `adjust_model_inventory` y cierra.
+- Cargar llegada y Conteo: sin desplazamiento interno; pie fijo de 74 px a 360; el total del pie se actualiza al escribir.
+- Editar producto: «Guardar corrección auditada» visible desde arriba del formulario.
+
+| Medida | Antes | Ahora |
+|---|---|---|
+| Panel de Editar pedido, 360 px | 2378 px | 1159 px |
+| Panel de Editar pedido, 768 px | 1998 px | 777 px |
+| Panel de Editar pedido, 1280 px | 1928 px | 760 px |
+| Tarjeta con «Ajustar stock» abierto, 1280 px | 786 px | 332 px (sin cambio) |
+| Lista de Cargar llegada, 360 px | 468 px visibles de 1730 | lista completa en la página |
+
+**Pendiente:** revisión en un teléfono real con el teclado abierto (en la vista previa).

@@ -11,44 +11,69 @@ import {centsFromBs,formatBs} from '../lib/domain.js';
 import {ColorChip,Empty,Field,ModelColors,Notice,ProductImage,QuickOptions,SectionHead,displayDate,rup,uuid} from './ui-common.jsx';
 import {CatalogShare} from './catalog-share.jsx';
 import {UiIcon} from './brand.jsx';
+import {SheetDialog} from './sheet-dialog.jsx';
 import {RenameModels} from './catalog-rename.jsx';
 import {StockArrival,StockCount} from './stock-tools.jsx';
 
-function StockEditor({model,stock,onSave,busy}){
+// UX-3 (U3, 19-12-2026): el ajuste se hace en la hoja reutilizable, no dentro de la tarjeta (en PC estiraba toda la
+// fila de la cuadrícula). Mismas operaciones, cálculo y confirmaciones; al guardar con éxito la hoja se cierra.
+const STOCK_OPERATIONS=[['add','＋ Añadir','Prendas nuevas que llegaron'],['physical_sale','− Venta física','Prendas vendidas fuera de los pedidos'],['set_available','= Registrar disponibles','Cuentas lo que queda; lo que falta se registra como vendido'],['correct_published','✎ Corregir error de carga','Corrige publicadas sin registrar ventas']];
+function StockEditor({model,stock,onSave,onClose,busy}){
  const {ask}=useConfirmation();
  const [operation,setOperation]=useState('add'),[amount,setAmount]=useState('1'),[unit,setUnit]=useState('dozens');
  const requestId=useRef(null);
  const {units,committed,target,available,valid,change,sold,published,publishedBefore}=stockProjection(stock,operation,amount,unit);
  const zeroOk=operation==='set_available'||operation==='correct_published';
+ // Cambios sin guardar: Escape o tocar fuera de la hoja preguntan antes de descartarlos.
+ const dirty=operation!=='add'||amount!=='1'||unit!=='dozens';
  function change_(set,value){set(value);requestId.current=null;}
  async function submit(e){e.preventDefault();if(!valid||busy)return;
   // Corregir un error de carga no cuenta como venta: se confirma aparte para no alterar las ventas por descuido.
   if(operation==='correct_published'&&!await ask({severity:'warning',title:'Corregir error de carga',message:'Las publicadas se corrigen sin registrar ventas. Usa «Registrar disponibles» si las prendas se vendieron.',facts:[{label:'Modelo',value:model.name},{label:'Publicadas',value:rup(publishedBefore)+' → '+rup(published)}],confirmLabel:'Corregir publicadas'}))return;
   if(!requestId.current)requestId.current=uuid();
   const ok=await onSave(model.id,operation,units,stock.version,requestId.current);
-  if(ok){requestId.current=null;setAmount(unit==='dozens'?'1':'12');}
+  if(ok){requestId.current=null;onClose();}
  }
  const label=operation==='set_available'?(unit==='dozens'?'Docenas disponibles que quedan':'Prendas disponibles que quedan'):operation==='correct_published'?(unit==='dozens'?'Publicadas correctas (docenas)':'Publicadas correctas (prendas)'):unit==='dozens'?'Cantidad en docenas':'Cantidad en prendas';
  const effect=!valid?null:operation==='set_available'?(change<0?rup(-change)+' prendas se registrarán como vendidas en físico.':change>0?rup(change)+' prendas nuevas se sumarán a publicadas.':'Sin cambios en el stock.'):operation==='correct_published'?'Publicadas '+rup(publishedBefore)+' → '+rup(published)+'. No cuenta como venta.':operation==='physical_sale'?rup(units)+' prendas se registrarán como vendidas en físico.':rup(units)+' prendas nuevas se sumarán a publicadas.';
- return <form className="stock-editor" onSubmit={submit}>
-  <p className="editor-title">Ajuste de inventario — {model.name}</p>
-  <div className="stock-ops" role="group" aria-label="Tipo de movimiento">
-   {[['add','＋ Añadir'],['physical_sale','− Venta física'],['set_available','= Registrar disponibles'],['correct_published','✎ Corregir error de carga']].map(([v,label])=>
-    <button key={v} type="button" className={'pill '+(operation===v?'active':'')} disabled={busy}
-      aria-pressed={operation===v} onClick={()=>change_(setOperation,v)}>{label}</button>)}
-  </div>
-  <div className="stock-ops" role="group" aria-label="Unidad del ajuste">{[['dozens','Docenas'],['units','Prendas']].map(([v,label])=><button type="button" key={v} className={'pill '+(unit===v?'active':'')} aria-pressed={unit===v} disabled={busy} onClick={()=>{if(v!==unit){change_(setUnit,v);setAmount(v==='dozens'?'1':'12');}}}>{label}</button>)}</div>
-  <div className="stock-bottom ev-stock-bottom"><div className="field"><label className="field-label" htmlFor={'stock-units-'+model.id}>{label}</label>
-   <div className="ev-stock-stepper"><button type="button" className="button button-outline" aria-label="Disminuir cantidad" disabled={busy||Number(amount)<=(zeroOk?0:1)} onClick={()=>change_(setAmount,String(Math.max(zeroOk?0:1,(Number(amount)||0)-1)))}>−</button>
-   <input id={'stock-units-'+model.id} type="number" name="units" required min={zeroOk?0:1} max={unit==='dozens'?178956970:2147483647} step="1" inputMode="numeric" disabled={busy} value={amount} onChange={e=>change_(setAmount,e.target.value)}/>
-   <button type="button" className="button button-outline" aria-label="Aumentar cantidad" disabled={busy||Number(amount)>=(unit==='dozens'?178956970:2147483647)} onClick={()=>change_(setAmount,String(Math.min(unit==='dozens'?178956970:2147483647,(Number(amount)||0)+1)))}>＋</button></div>
+ return <SheetDialog open onClose={onClose} onSubmit={submit} dirty={dirty} busy={busy} icon="catalog" className="ev-stock-sheet"
+  title="Ajustar stock" subtitle={model.name+' · Talla '+model.size_label} closeLabel="Cerrar ajuste de stock"
+  footer={<>
+   <button type="button" className="ev-filter-reset" disabled={busy} onClick={onClose}>Cancelar</button>
+   <button type="submit" className="ev-filter-apply" disabled={busy||!valid}>{busy?'Guardando…':'Guardar ajuste'}</button>
+  </>}>
+  <div className="ev-stock-sheet-body">
+   <div className="ev-stock-sheet-now" aria-label="Stock actual">
+    <div><small>Publicadas</small><b>{rup(stock.published??stock.on_hand)}</b></div>
+    <div><small>Comprometidas</small><b>{rup(committed)}</b></div>
+    <div className="emphasized"><small>Disponibles</small><b>{rup(stock.available)}</b></div>
    </div>
-   <div className="stock-projection"><small>Disponibles para ofrecer</small><b>{Number.isSafeInteger(available)?rup(available):'—'} prendas</b><span>Publicadas {Number.isSafeInteger(published)?rup(published):'—'} · Vendidas {Number.isSafeInteger(sold)?rup(sold):'—'} · Comprometidas {rup(committed)}</span>{effect&&<span className="ev-stock-effect">{effect}</span>}</div>
+   <section className="ev-filter-section" aria-label="Movimiento">
+    <span className="ev-filter-section-title"><strong>Movimiento</strong></span>
+    <div className="ev-filter-options" role="radiogroup" aria-label="Tipo de movimiento">
+     {STOCK_OPERATIONS.map(([v,text,hint])=><label key={v} className={'ev-filter-option'+(operation===v?' is-checked':'')}>
+      <input type="radio" name={'stock-operation-'+model.id} value={v} checked={operation===v} disabled={busy} onChange={()=>change_(setOperation,v)}/>
+      <span className="ev-filter-check" aria-hidden="true"><UiIcon name="check"/></span>
+      <span className="ev-filter-option-label">{text}<small>{hint}</small></span>
+     </label>)}
+    </div>
+   </section>
+   <section className="ev-filter-section" aria-label="Cantidad">
+    <span className="ev-filter-section-title"><strong>Cantidad</strong></span>
+    <div className="ev-segmented" role="radiogroup" aria-label="Unidad del ajuste">{[['dozens','Docenas'],['units','Prendas']].map(([v,text])=><label key={v} className={'ev-segment'+(unit===v?' is-checked':'')}>
+     <input type="radio" name={'stock-unit-'+model.id} value={v} checked={unit===v} disabled={busy} onChange={()=>{if(v!==unit){change_(setUnit,v);setAmount(v==='dozens'?'1':'12');}}}/><span>{text}</span></label>)}</div>
+    <div className="stock-bottom ev-stock-bottom"><div className="field"><label className="field-label" htmlFor={'stock-units-'+model.id}>{label}</label>
+     <div className="ev-stock-stepper"><button type="button" className="button button-outline" aria-label="Disminuir cantidad" disabled={busy||Number(amount)<=(zeroOk?0:1)} onClick={()=>change_(setAmount,String(Math.max(zeroOk?0:1,(Number(amount)||0)-1)))}>−</button>
+     <input id={'stock-units-'+model.id} type="number" name="units" required min={zeroOk?0:1} max={unit==='dozens'?178956970:2147483647} step="1" inputMode="numeric" disabled={busy} value={amount} onChange={e=>change_(setAmount,e.target.value)}/>
+     <button type="button" className="button button-outline" aria-label="Aumentar cantidad" disabled={busy||Number(amount)>=(unit==='dozens'?178956970:2147483647)} onClick={()=>change_(setAmount,String(Math.min(unit==='dozens'?178956970:2147483647,(Number(amount)||0)+1)))}>＋</button></div>
+     </div>
+     <div className="stock-projection"><small>Disponibles para ofrecer</small><b>{Number.isSafeInteger(available)?rup(available):'—'} prendas</b><span>Publicadas {Number.isSafeInteger(published)?rup(published):'—'} · Vendidas {Number.isSafeInteger(sold)?rup(sold):'—'} · Comprometidas {rup(committed)}</span>{effect&&<span className="ev-stock-effect">{effect}</span>}</div>
+    </div>
+    {operation==='set_available'&&<p className="small-note">Cuenta las prendas libres que te quedan y escríbelas: lo que falta se registra como vendido en físico. Las comprometidas siguen apartadas y vuelven a disponibles si el pedido se anula.</p>}
+    {Number.isSafeInteger(target)&&target<committed&&<p className="form-error" role="alert">No puedes dejar menos prendas que las comprometidas con clientes y las ya vendidas.</p>}
+   </section>
   </div>
-  {operation==='set_available'&&<p className="small-note">Cuenta las prendas libres que te quedan y escríbelas: lo que falta se registra como vendido en físico. Las comprometidas siguen apartadas y vuelven a disponibles si el pedido se anula.</p>}
-  <button className="button button-primary" type="submit" disabled={busy||!valid}>{busy?'Guardando…':'Aplicar ajuste'}</button>
-  {Number.isSafeInteger(target)&&target<committed&&<p className="form-error" role="alert">No puedes dejar menos prendas que las comprometidas con clientes y las ya vendidas.</p>}
- </form>;
+ </SheetDialog>;
 }
 function ProductHistory({model}){
  const [result,setResult]=useState(null),[error,setError]=useState('');
@@ -153,8 +178,8 @@ function Catalog({data,onSaveColor,onCreateModel,onAdjust,onAdjustBatch,onUpdate
     <ModelColors model={m} colors={data.colors} compact/>
     </div></div>
     <div className="ev-product-bottom"><div className="stock-grid-mini ev-stock-grid-4"><div><small>Publicadas</small><b>{rup(stock.published??stock.on_hand)}</b></div><div><small>Vendidas</small><b>{rup(stock.sold??0)}</b></div><div><small>Comprometidas</small><b>{rup(Number(stock.reserved||0)+Number(stock.pending_delivery||0))}</b></div><div className="emphasized"><small>Disponibles</small><b>{rup(stock.available)}</b></div></div>
-     {m.is_active&&<button className="button button-outline full" type="button" disabled={busy} onClick={()=>toggle(m.id,'stock')}>{opened&&section==='stock'?'Cerrar ajuste':'▥ Ajustar stock'}</button>}
-     {opened&&section==='stock'&&<StockEditor model={m} stock={stock} onSave={onAdjust} busy={busy}/>}
+     {m.is_active&&<button className="button button-outline full" type="button" aria-haspopup="dialog" aria-expanded={opened&&section==='stock'} disabled={busy} onClick={()=>toggle(m.id,'stock')}>▥ Ajustar stock</button>}
+     {opened&&section==='stock'&&<StockEditor model={m} stock={stock} onSave={onAdjust} onClose={close} busy={busy}/>}
      {opened&&section==='history'&&<ProductHistory key={m.id+'-'+m.updated_at} model={m}/>}
      {opened&&section==='reactivate'&&<ReactivateForm model={m} onSave={onReactivate} busy={busy}/>}
     </div></article>})}</div>:<Empty title="No se encontraron productos" detail="Cambia los filtros o registra un modelo."/>}
@@ -248,10 +273,13 @@ function ModelForm({colors,models=[],model=null,seed=null,onCreate,busy}){
    {activeColors.length?<div className="color-select-grid">{activeColors.map(c=><ColorChip key={c.id} color={c} disabled={busy} selected={selected.includes(c.id)} onClick={()=>change(setSelected,selected.includes(c.id)?selected.filter(x=>x!==c.id):[...selected,c.id])}/>)}</div>:<Notice>Primero crea un color desde la paleta.</Notice>}
    {validSelected.length!==selected.length&&<button type="button" className="button button-outline" disabled={busy} onClick={()=>change(setSelected,validSelected)}>Retirar colores inactivos</button>}
   </div>
-  {localError&&<p className="form-error" role="alert">{localError}</p>}
   {unchanged&&<p className="small-note" role="status">Sin cambios por guardar. Modifica algún dato o elige otra fotografía.</p>}
   {!activeColors.length&&<p className="small-note" role="status">Crea al menos un color activo en la paleta para registrar el producto.</p>}
-  <button className="button button-primary full" type="submit" disabled={busy||!activeColors.length||unchanged}>{busy?'Guardando…':model?'Guardar corrección auditada':'Registrar producto e inventario'}</button>
+  {/* UX-3 (U5): el botón de guardar queda fijo abajo mientras se completa el formulario. */}
+  <div className="ev-sticky-actions ev-model-form-actions">
+   {localError&&<p className="form-error" role="alert">{localError}</p>}
+   <button className="button button-primary full" type="submit" disabled={busy||!activeColors.length||unchanged}>{busy?'Guardando…':model?'Guardar corrección auditada':'Registrar producto e inventario'}</button>
+  </div>
  </form>;
 }
 

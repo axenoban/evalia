@@ -23,7 +23,7 @@ test('búsqueda tolerante a tildes, mayúsculas y espacios sin alterar el texto 
 test('catálogo, clientes y edición de pedido usan la misma búsqueda normalizada',()=>{
  assert.match(section('Catalog'),/matchesSearch\(m\.name\+' '\+m\.size_label,search\)/);
  assert.match(section('ClientPanel'),/findBookingCustomers\(data\.customers,search\)/);
- assert.match(section('OrderEditPanel'),/matchesSearch\(m\.name\+' '\+m\.size_label,search\)/);
+ assert.match(section('AddModelSheet'),/matchesSearch\(m\.name\+' '\+m\.size_label,search\)/);
  assert.match(section('BookingPanel'),/matchesSearch\(m\.name\+' '\+m\.size_label,productSearch\)/);
 });
 test('precios sugeridos limitados: actual primero, luego misma talla, sin perder escritura libre',()=>{

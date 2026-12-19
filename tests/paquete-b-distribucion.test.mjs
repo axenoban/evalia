@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {workspaceSource,componentSource} from './workspace-source.mjs';
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
-const page=workspaceSource(),controls=read('web/app/record-list-controls.jsx');
+const page=workspaceSource(),controls=read('web/app/record-list-controls.jsx'),sheet=read('web/app/sheet-dialog.jsx');
 const css={orders:read('web/app/orders.css'),dashboard:read('web/app/dashboard.css'),globals:read('web/app/globals.css'),list:read('web/app/record-list-controls.css')};
 const section=name=>componentSource(name);
 
@@ -66,9 +66,11 @@ test('B4 / UX-1: hoja de filtros accesible, objetivos táctiles y preferencia de
  assert.match(controls,/rememberSize\(value\)/);
  // Diálogo modal nativo: foco dentro de la hoja y Escape la cierra; el botón anuncia su estado.
  assert.match(controls,/aria-haspopup="dialog" aria-expanded=\{open\}/);
- assert.match(controls,/<dialog ref=\{dialog\}/);
- assert.match(controls,/node\.showModal\(\)/);
- assert.match(controls,/aria-label="Cerrar filtros"/);
+ // UX-3: la estructura de la hoja vive en SheetDialog (sheet-dialog.jsx); los filtros la usan con el mismo cierre.
+ assert.match(controls,/<SheetDialog id=\{id\} open=\{open\} onClose=\{\(\)=>setOpen\(false\)\} title="Filtros" icon="filter" closeLabel="Cerrar filtros"/);
+ assert.match(sheet,/<dialog ref=\{dialog\}/);
+ assert.match(sheet,/node\.showModal\(\)/);
+ assert.match(sheet,/aria-label=\{closeLabel\}/);
  // Opciones con radio nativo (teclado y lector de pantalla) y rango inválido visible con «Ver …» bloqueado.
  assert.match(controls,/<input type="radio" name=\{name\} value=\{o\.value\} checked=\{checked\}/);
  assert.match(controls,/\{invalid&&!open&&<p role="alert"/);

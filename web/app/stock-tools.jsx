@@ -97,11 +97,13 @@ export function StockArrival({data,onSave,onRegisterModel,busy,canSeeCosts=false
    {shown.length<visible.length&&<p className="small-note">Se muestran {shown.length} de {visible.length}. Busca por nombre o talla para ver el resto.</p>}
   </div>
   <GroupTotals groups={plan.groups} units={plan.units} value={plan.value}/>
-  {error&&<p className="form-error" role="alert">{error}</p>}
+  {plan.lines.length>0&&<div className="ev-stock-copy"><button type="button" className="button button-outline" onClick={copy}>Copiar resumen</button></div>}
   {hint&&<p className="small-note" role="status">{hint}</p>}
-  <div className="form-actions">
-   <button type="button" className="button button-primary" disabled={busy||(!plan.lines.length&&!costChanges.items.length)} onClick={save}>{busy?'Guardando…':plan.lines.length?'Guardar llegada ('+plan.units+' prendas)':'Guardar costos'}</button>
-   {plan.lines.length>0&&<button type="button" className="button button-outline" onClick={copy}>Copiar resumen</button>}
+  {/* UX-3 (U4): sin lista con desplazamiento propio; el total y «Guardar» quedan fijos abajo al desplazar la página. */}
+  <div className="ev-sticky-actions" aria-label="Total y guardado de la llegada">
+   {error&&<p className="form-error" role="alert">{error}</p>}
+   <div className="ev-sticky-summary"><span>Total</span><strong>{dozensText(plan.units)}</strong><small>{plan.units} prendas{plan.value!==undefined?' · '+formatBs(plan.value):''}</small></div>
+   <button type="button" className="button button-primary" disabled={busy||(!plan.lines.length&&!costChanges.items.length)} onClick={save}>{busy?'Guardando…':plan.lines.length||!costChanges.items.length?'Guardar llegada':'Guardar costos'}</button>
   </div>
   {canSeeCosts&&<p className="small-note">El costo por docena solo lo ves tú (propietario); se usa para la ganancia estimada en Estadísticas.</p>}
   {today&&today.units>0&&<div className="ev-stock-today"><strong>Llegadas registradas hoy:</strong> {dozensText(today.units)} ({today.units} prendas)
@@ -153,9 +155,13 @@ export function StockCount({data,onSave,busy}){
    {plan.restocked>0&&<div><span>Repuestas</span><strong>{plan.restocked} prendas</strong></div>}
    <div><span>Modelos con cambios</span><strong>{plan.lines.length}</strong></div>
   </div>
-  {error&&<p className="form-error" role="alert">{error}</p>}
   {hint&&<p className="small-note" role="status">{hint}</p>}
-  <div className="form-actions"><button type="button" className="button button-primary" disabled={busy||!plan.lines.length} onClick={save}>{busy?'Guardando…':'Guardar conteo'}</button></div>
+  {/* UX-3 (U4): vendidas y «Guardar conteo» quedan fijos abajo al desplazar la página. */}
+  <div className="ev-sticky-actions" aria-label="Total y guardado del conteo">
+   {error&&<p className="form-error" role="alert">{error}</p>}
+   <div className="ev-sticky-summary"><span>Vendidas</span><strong>{plan.sold} prendas</strong><small>{formatBs(plan.value)} estimado</small></div>
+   <button type="button" className="button button-primary" disabled={busy||!plan.lines.length} onClick={save}>{busy?'Guardando…':'Guardar conteo'}</button>
+  </div>
   <Notice>El estimado usa el precio de lista por docena; los descuentos de feria no se registran aquí.</Notice>
  </section>;
 }

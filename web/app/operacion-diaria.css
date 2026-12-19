@@ -21,7 +21,8 @@
 .ev-stock-tool-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px}
 .ev-stock-tool-head h2{margin:0 0 4px;font-size:18px}
 .ev-stock-tool-filters{display:grid;gap:8px}
-.ev-stock-rows{display:grid;gap:6px;max-height:min(60vh,640px);overflow:auto;padding-right:2px}
+/* UX-3 (U4): la lista ya no tiene desplazamiento propio; el total y «Guardar» van en .ev-sticky-actions. */
+.ev-stock-rows{display:grid;gap:6px}
 .ev-stock-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 14px;border:1px solid var(--border);border-radius:12px;padding:8px 12px;background:#fdfbfc}
 .ev-stock-row.has-value{border-color:var(--plum);background:var(--blush)}
 .ev-stock-row-name{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 220px}
@@ -32,7 +33,7 @@
 .ev-stock-row-inputs input{width:76px;min-height:40px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;text-align:right;font-variant-numeric:tabular-nums;background:#fff}
 .ev-stock-row-inputs .ev-stock-cost input{width:92px}
 .ev-stock-row-result{font-size:12px;font-weight:750;color:var(--plum);min-width:120px;align-self:center}
-.ev-stock-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;position:sticky;bottom:0;background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px 12px;box-shadow:var(--shadow)}
+.ev-stock-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px 12px;box-shadow:var(--shadow)}
 .ev-stock-totals>div{display:grid;gap:2px}
 .ev-stock-totals span{font-size:11px;font-weight:750;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.02em}
 .ev-stock-totals strong{font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}

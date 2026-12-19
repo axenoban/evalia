@@ -1,0 +1,42 @@
+/* UX-3 (19-12-2026): «Ajustar stock» en la hoja reutilizable y pies fijos con el total y «Guardar».
+   Solo presentación: las operaciones, cálculos y confirmaciones son los mismos. */
+
+/* Alto de la barra de navegación inferior del teléfono (globals.css: mínimo 64 px más el borde seguro). */
+:root{--ev-bottom-nav:0px}
+@media(max-width:1000px){:root{--ev-bottom-nav:calc(56px + max(8px,env(safe-area-inset-bottom)))}}
+
+/* Pie fijo compartido (U4 y U5): queda visible al desplazar la página, encima de la barra inferior del teléfono. */
+.ev-sticky-actions{position:sticky;bottom:calc(var(--ev-bottom-nav) + 8px);z-index:6;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 14px;padding:12px 14px;border:1px solid var(--border);border-radius:16px;background:#fff;box-shadow:0 10px 32px #22202430}
+.ev-sticky-actions>.form-error{flex:1 1 100%;margin:0}
+.ev-sticky-actions>.button{flex:none;min-height:48px;padding:0 20px;font-weight:800}
+.ev-sticky-summary{display:grid;gap:1px;min-width:0;flex:1 1 0}
+.ev-sticky-summary span{font-size:11px;font-weight:750;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.02em}
+.ev-sticky-summary strong{font-size:18px;line-height:1.2;color:var(--ink);font-variant-numeric:tabular-nums}
+.ev-sticky-summary small{font-size:12px;line-height:1.35;color:var(--ink-soft)}
+/* .surface recorta su contenido (overflow:hidden), lo que anula el pie fijo; estas secciones no lo necesitan. */
+.ev-stock-tool.surface{overflow:visible}
+.ev-model-form-actions{margin-top:16px}
+.ev-model-form-actions>.button{flex:1 1 100%;width:100%}
+.ev-stock-copy{display:flex;justify-content:flex-end}
+.ev-stock-copy .button{min-height:44px}
+@media(max-width:420px){.ev-sticky-actions{padding:10px 12px;gap:8px 10px}.ev-sticky-actions>.button{padding:0 14px}.ev-sticky-summary strong{font-size:16px}}
+
+/* U3: «Ajustar stock» en la hoja. Las filas de «Movimiento» y el selector de unidad son los de la hoja de filtros. */
+.ev-stock-sheet-body{display:grid;padding-top:14px}
+.ev-stock-sheet-now{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-bottom:14px;border-bottom:1px solid var(--border)}
+.ev-stock-sheet-now>div{display:grid;gap:2px;min-width:0;padding:8px;border-radius:10px;background:#F7F2F4}
+.ev-stock-sheet-now small{font-size:10.5px;font-weight:700;color:var(--ink-soft);overflow-wrap:anywhere}
+.ev-stock-sheet-now b{font-size:17px;color:var(--ink);font-variant-numeric:tabular-nums}
+.ev-stock-sheet-now .emphasized{background:var(--blush)}
+.ev-stock-sheet-now .emphasized b{color:var(--plum)}
+.ev-stock-sheet .ev-filter-option-label small{display:block;margin-top:2px;font-size:12px;font-weight:600;color:var(--muted)}
+.ev-stock-sheet .ev-segmented{margin-bottom:12px}
+.ev-stock-sheet .stock-bottom{margin-bottom:0}
+.ev-stock-sheet .stock-projection{background:#fff}
+.ev-stock-sheet .stock-projection small,.ev-stock-sheet .stock-projection span{font-size:12px}
+.ev-stock-sheet .stock-projection b{font-size:17px}
+.ev-stock-sheet .small-note,.ev-stock-sheet .form-error{margin:10px 0 0}
+
+/* Hoja reutilizable (U6): botones del pie deshabilitados visibles como tales (antes se veían activos). */
+.ev-filter-apply:disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
+.ev-filter-reset:disabled{opacity:.45;cursor:not-allowed}

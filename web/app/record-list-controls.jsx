@@ -1,9 +1,10 @@
 'use client';
-import {useEffect,useId,useRef,useState} from 'react';
+import {useEffect,useId,useState} from 'react';
 import ReactPaginate from 'react-paginate';
 import {loadOrdersPage} from '../lib/api.js';
 import {pageOf} from '../lib/workspace-pagination.js';
 import {UiIcon} from './brand.jsx';
+import {SheetDialog} from './sheet-dialog.jsx';
 import {dateRange,matchesDate,PAGE_SIZES} from '../lib/record-date-filters.js';
 
 // Preferencia visual por dispositivo: solo la cantidad por página, nunca datos comerciales.
@@ -90,21 +91,16 @@ function SectionTitle({icon,title,summary}){
   <strong>{title}</strong>{summary&&<span className="ev-filter-section-summary">{summary}</span>}</span>;
 }
 // Hoja de filtros compartida (UX-1): en teléfono sube desde abajo; en PC se abre como panel lateral.
+// Desde UX-3 la estructura de la hoja vive en SheetDialog (sheet-dialog.jsx) y se reutiliza en otras tareas.
 // sections: filtros propios de cada lista ({id,icon,title,value,defaultValue,options,onChange}).
 // Los cambios se aplican al momento; «Ver N …» solo cierra y muestra el resultado ya filtrado.
 export function RecordListControls({list,dateLabel,busy,onChange,sections=[],total=null,noun=['registro','registros']}){
  const id=useId().replace(/:/g,'');
- const dialog=useRef(null);
  const [open,setOpen]=useState(false);
  function change(fn){fn();onChange?.();}
  const changedSections=sections.filter(s=>s.value!==s.defaultValue);
  const active=(list.preset!=='all'?1:0)+changedSections.length;
  function clearAll(){change(()=>{changedSections.forEach(s=>s.onChange(s.defaultValue));list.clear();});}
- useEffect(()=>{
-  const node=dialog.current;if(!node)return;
-  if(open&&!node.open){if(typeof node.showModal==='function')node.showModal();else node.setAttribute('open','');}
-  if(!open&&node.open)node.close?.();
- },[open]);
  const invalid=!list.range.valid;
  return <div className="ev-list-filters">
   <div className="ev-filter-bar">
@@ -113,40 +109,30 @@ export function RecordListControls({list,dateLabel,busy,onChange,sections=[],tot
    {active>0&&<button type="button" className="ev-filter-clear-inline" disabled={busy} onClick={clearAll}>Quitar filtros</button>}
   </div>
   {invalid&&!open&&<p role="alert" className="form-error ev-list-filter-error">Selecciona un rango válido: la fecha inicial no puede superar la final.</p>}
-  <dialog ref={dialog} id={id} className="ev-filter-sheet" aria-labelledby={id+'-title'} onClose={()=>setOpen(false)}
-   onClick={e=>{if(e.target===e.currentTarget)setOpen(false);}}>
-   <div className="ev-filter-sheet-inner">
-    <header className="ev-filter-sheet-head">
-     <span className="ev-filter-head-icon" aria-hidden="true"><UiIcon name="filter"/></span>
-     <h2 id={id+'-title'}>Filtros</h2>
-     <button type="button" className="ev-icon-button" aria-label="Cerrar filtros" onClick={()=>setOpen(false)}><UiIcon name="close"/></button>
-    </header>
-    <div className="ev-filter-sheet-body">
-     {sections.map(s=><section key={s.id} className="ev-filter-section" aria-label={s.title}>
-      <SectionTitle icon={s.icon||'status'} title={s.title}/>
-      <FilterOptions name={id+'-'+s.id} section={s} busy={busy} onPick={v=>change(()=>s.onChange(v))}/>
-     </section>)}
-     <details className="ev-filter-section ev-filter-collapsible" open={list.preset!=='all'||undefined}>
-      <summary><SectionTitle icon="calendar" title={dateLabel} summary={DATE_SUMMARY[list.preset]}/><span className="ev-filter-caret" aria-hidden="true"><UiIcon name="chevron"/></span></summary>
-      <Segmented name={id+'-date'} label={dateLabel} options={DATE_PRESETS} value={list.preset} busy={busy} onPick={v=>change(()=>list.changePreset(v))}/>
-      {list.preset==='custom'&&<div className="ev-filter-dates">
-       <label className="field"><span className="field-label">Desde</span><input type="date" value={list.from} max={list.to||undefined} disabled={busy} onChange={e=>change(()=>list.changeFrom(e.target.value))}/></label>
-       <label className="field"><span className="field-label">Hasta</span><input type="date" value={list.to} min={list.from||undefined} disabled={busy} onChange={e=>change(()=>list.changeTo(e.target.value))}/></label>
-      </div>}
-      {invalid&&<p role="alert" className="form-error ev-list-filter-error">Selecciona un rango válido: la fecha inicial no puede superar la final.</p>}
-     </details>
-     <section className="ev-filter-section" aria-label="Registros por página">
-      <SectionTitle icon="rows" title="Registros por página"/>
-      <Segmented name={id+'-size'} label="Registros por página" options={PAGE_SIZES.map(n=>[n,String(n)])} value={list.size} busy={busy} onPick={v=>change(()=>list.changeSize(Number(v)))}/>
-     </section>
-    </div>
-    <footer className="ev-filter-sheet-foot">
-     <button type="button" className="ev-filter-reset" disabled={busy||!active} onClick={clearAll}>Limpiar todo</button>
-     <button type="button" className="ev-filter-apply" disabled={invalid} onClick={()=>setOpen(false)}>
-      {Number.isInteger(total)?'Ver '+plural(total,noun):'Ver resultados'}<UiIcon name="chevron"/></button>
-    </footer>
-   </div>
-  </dialog>
+  <SheetDialog id={id} open={open} onClose={()=>setOpen(false)} title="Filtros" icon="filter" closeLabel="Cerrar filtros"
+   footer={<>
+    <button type="button" className="ev-filter-reset" disabled={busy||!active} onClick={clearAll}>Limpiar todo</button>
+    <button type="button" className="ev-filter-apply" disabled={invalid} onClick={()=>setOpen(false)}>
+     {Number.isInteger(total)?'Ver '+plural(total,noun):'Ver resultados'}<UiIcon name="chevron"/></button>
+   </>}>
+   {sections.map(s=><section key={s.id} className="ev-filter-section" aria-label={s.title}>
+    <SectionTitle icon={s.icon||'status'} title={s.title}/>
+    <FilterOptions name={id+'-'+s.id} section={s} busy={busy} onPick={v=>change(()=>s.onChange(v))}/>
+   </section>)}
+   <details className="ev-filter-section ev-filter-collapsible" open={list.preset!=='all'||undefined}>
+    <summary><SectionTitle icon="calendar" title={dateLabel} summary={DATE_SUMMARY[list.preset]}/><span className="ev-filter-caret" aria-hidden="true"><UiIcon name="chevron"/></span></summary>
+    <Segmented name={id+'-date'} label={dateLabel} options={DATE_PRESETS} value={list.preset} busy={busy} onPick={v=>change(()=>list.changePreset(v))}/>
+    {list.preset==='custom'&&<div className="ev-filter-dates">
+     <label className="field"><span className="field-label">Desde</span><input type="date" value={list.from} max={list.to||undefined} disabled={busy} onChange={e=>change(()=>list.changeFrom(e.target.value))}/></label>
+     <label className="field"><span className="field-label">Hasta</span><input type="date" value={list.to} min={list.from||undefined} disabled={busy} onChange={e=>change(()=>list.changeTo(e.target.value))}/></label>
+    </div>}
+    {invalid&&<p role="alert" className="form-error ev-list-filter-error">Selecciona un rango válido: la fecha inicial no puede superar la final.</p>}
+   </details>
+   <section className="ev-filter-section" aria-label="Registros por página">
+    <SectionTitle icon="rows" title="Registros por página"/>
+    <Segmented name={id+'-size'} label="Registros por página" options={PAGE_SIZES.map(n=>[n,String(n)])} value={list.size} busy={busy} onPick={v=>change(()=>list.changeSize(Number(v)))}/>
+   </section>
+  </SheetDialog>
  </div>;
 }
 export function ListPager({view,onPage,label,busy}){

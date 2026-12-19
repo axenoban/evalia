@@ -2,16 +2,18 @@
 // Sección «Pedidos»: listado, preparación por talla, cobro, entrega, edición y archivo.
 
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {paymentAmountOptions} from '../lib/product-data.js';
+import {normalizeSize,paymentAmountOptions,productSizes} from '../lib/product-data.js';
 import {ListPager,RecordListControls,useServerOrderList} from './record-list-controls.jsx';
 import {useConfirmation} from './confirmation-dialog.jsx';
-import {formatAvailableDozens,prioritizeModels,recentLabel} from '../lib/dashboard-presentation.js';
+import {SheetDialog} from './sheet-dialog.jsx';
+import {UiIcon} from './brand.jsx';
+import {formatAvailableDozens,isRecentModel,prioritizeModels,recentLabel} from '../lib/dashboard-presentation.js';
 import {deliveryLabel,validateDelivery} from '../lib/delivery.js';
 import {canAddModelToOrder,initialModelPortion} from '../lib/order-selection.js';
 import {matchesSearch} from '../lib/search-text.js';
 import {CUSTOMER_FILTER_LIMIT} from '../lib/order-page.js';
 import {isGroupPrepared,preparationGroups,preparedSince} from '../lib/order-preparation.js';
-import {findBookingCustomers} from '../lib/booking-review.js';
+import {findBookingCustomers,reviewBooking} from '../lib/booking-review.js';
 import {amountCents,centsFromBs,checkedPortions,formatBs,portionQuantity,subtotalCents} from '../lib/domain.js';
 import {DeliveryMethodChoices,DestinationInput,DestinationShortcut,Empty,Field,Notice,PaymentMethodChoices,ProductImage,QuickOptions,Status,displayDate,initials,rup,uuid} from './ui-common.jsx';
 import {paymentMethodLabel} from '../lib/payment-method.js';
@@ -189,14 +191,52 @@ function OrderDeliveryEditor({order,customer,onSave,busy,destinations=[]}){
   <p className="small-note">Se registra el cambio. Si ya imprimiste una etiqueta, vuelve a imprimirla tras corregir los datos.</p>
  </form>;
 }
+// UX-3 (U1, 19-12-2026): «＋ Agregar modelo» abre esta hoja. Filtros como en «Nuevo pedido» (★ Nuevos, Todas y
+// tallas) y filas con foto; tocar un modelo lo agrega al pedido y la fila pasa a «✓ Agregado» (otro toque lo quita).
+function AddModelSheet({open,onClose,available,added,portions,data,busy,error,onAdd,onRemove,onUndo}){
+ const [search,setSearch]=useState(''),[filter,setFilter]=useState('all');
+ const now=Date.now(),isNew=m=>isRecentModel(m,now,data.stock[m.id]);
+ const newCount=available.filter(({model:m})=>isNew(m)).length;
+ const sizes=productSizes(available.map(({model})=>model));
+ const shown=available.filter(({model:m})=>(filter==='all'||(filter==='new'?isNew(m):normalizeSize(m.size_label)===filter))&&matchesSearch(m.name+' '+m.size_label,search));
+ const count=added.filter(id=>Object.hasOwn(portions,id)).length;
+ return <SheetDialog open={open} onClose={onClose} title="Agregar modelo" subtitle="Solo modelos con stock libre" icon="booking" closeLabel="Cerrar agregar modelo" className="ev-add-model-sheet"
+  footer={<>
+   <button type="button" className="ev-filter-reset" disabled={busy||!count} onClick={onUndo}>Quitar agregados</button>
+   <button type="button" className="ev-filter-apply" onClick={onClose}>{count?'Listo · '+count+(count===1?' agregado':' agregados'):'Listo'}<UiIcon name="chevron"/></button>
+  </>}>
+  <div className="ev-add-model-tools">
+   <label className="search ev-order-edit-search"><span aria-hidden="true">⌕</span>
+    <input type="search" placeholder="Buscar modelo para agregar" aria-label="Buscar modelos para editar pedido"
+     value={search} onChange={e=>setSearch(e.target.value)}/></label>
+   <div className="ev-booking-sizes" role="group" aria-label="Filtrar modelos por novedad o talla">{[...(newCount?['new']:[]),'all',...sizes].map(v=><button type="button" key={v}
+    className={'pill '+(v==='new'?'ev-pill-new ':'')+(filter===v?'active':'')} aria-pressed={filter===v} onClick={()=>setFilter(v)}>{v==='all'?'Todas':v==='new'?'★ Nuevos ('+newCount+')':v}</button>)}</div>
+  </div>
+  {error&&<p className="form-error" role="alert">{error}</p>}
+  {shown.length>0?<div className="ev-order-edit-add-list" role="group" aria-label="Agregar modelos con stock">
+   {shown.map(({model:m,count:colors})=>{
+    const badge=recentLabel(m,now,data.stock[m.id]),isAdded=Object.hasOwn(portions,m.id);
+    return <button type="button" key={m.id} className={'ev-order-edit-add'+(isAdded?' is-added':'')} aria-pressed={isAdded}
+     disabled={busy} onClick={()=>isAdded?onRemove(m.id):onAdd(m,colors)}>
+     <ProductImage model={m}/><span><strong>{m.name}</strong>
+      {badge&&<span className={'ev-recent-model'+(badge==='Stock nuevo'?' ev-restocked-model':'')}>{badge}</span>}
+      <small>Talla {m.size_label} · {formatAvailableDozens(data.stock[m.id]?.available??0)} libres</small></span>
+     <b>{isAdded?'✓ Agregado':'＋ Agregar'}</b>
+    </button>;
+   })}
+  </div>:<p className="form-hint">{search.trim()||filter!=='all'?'Ningún modelo con stock coincide con la búsqueda.':'No hay otros modelos con stock para agregar.'}</p>}
+ </SheetDialog>;
+}
+// UX-3 (U2): los modelos del pedido se ven plegados, como en «Nuevo pedido»; «Editar» despliega uno para cambiar
+// docenas o unidades. El pie con el total propuesto, Cancelar y Guardar queda fijo mientras se desplaza el panel.
 function OrderEditPanel({order,data,busy,onSave,onCancel}){
  const {ask}=useConfirmation();
- const requestId=useRef(null);
- const [search,setSearch]=useState('');
+ const requestId=useRef(null),panel=useRef(null);
  const [error,setError]=useState('');
  const [portions,setPortions]=useState(()=>Object.fromEntries(order.lines.map(l=>[
   l.model_id,{dozens:String(l.dozen_count??0),extraColorIds:[...(l.extraColorIds??[])]}
  ])));
+ const [expanded,setExpanded]=useState(null),[adding,setAdding]=useState(false),[added,setAdded]=useState([]),[scrollTarget,setScrollTarget]=useState(null);
  const models=data.models.filter(m=>m.is_active);
  const original=new Map(order.lines.map(l=>[l.model_id,l]));
  const effectiveStock=Object.fromEntries(models.map(m=>{
@@ -204,14 +244,18 @@ function OrderEditPanel({order,data,busy,onSave,onCancel}){
   return [m.id,{...s,available:Number(s.available??0)+Number(original.get(m.id)?.quantity??0)}];
  }));
  const selected=models.filter(m=>Object.hasOwn(portions,m.id));
+ // Validez por modelo con las mismas reglas que al guardar: un modelo por corregir queda siempre desplegado.
+ const valid=new Set(reviewBooking(models,portions,effectiveStock,data.colors).rows.filter(r=>r.valid).map(r=>r.id));
  // Para agregar (decisión del propietario, 19-12-2026): primero los modelos nuevos o con stock nuevo (3 días), luego
  // el resto; solo se listan los que tienen el mínimo libre para agregarse. Los agotados no se muestran aunque sean
- // nuevos. Los modelos que ya están en el pedido se siguen viendo abajo aunque se hayan agotado.
+ // nuevos. Los modelos que ya están en el pedido se siguen viendo abajo aunque se hayan agotado. En la hoja también
+ // siguen los agregados en esta apertura, marcados «✓ Agregado».
  const now=Date.now();
  const available=prioritizeModels(models,now,data.stock)
-  .filter(m=>!Object.hasOwn(portions,m.id)&&matchesSearch(m.name+' '+m.size_label,search))
+  .filter(m=>!Object.hasOwn(portions,m.id)||added.includes(m.id))
   .map(m=>({model:m,count:data.colors.filter(c=>m.colorIds?.includes(c.id)&&c.is_active).length}))
   .filter(({model:m,count})=>canAddModelToOrder(data.stock[m.id],count));
+ const addable=available.filter(({model:m})=>!Object.hasOwn(portions,m.id)).length;
  const preview=selected.reduce((sum,m)=>{
   const s=portions[m.id];
   if(!/^(0|[1-9]\d*)$/.test(String(s.dozens)))return sum;
@@ -219,8 +263,26 @@ function OrderEditPanel({order,data,busy,onSave,onCancel}){
   if(!Number.isSafeInteger(quantity)||quantity<6)return sum;
   return sum+subtotalCents(original.get(m.id)?.price_dozen_bs??m.price_dozen_bs,quantity);
  },0n);
+ useEffect(()=>{
+  if(!scrollTarget)return;
+  const index=selected.findIndex(m=>m.id===scrollTarget);
+  panel.current?.querySelectorAll('.ev-order-edit-selected > .cart-model')[index]?.scrollIntoView({block:'start'});
+  setScrollTarget(null);
+ },[scrollTarget,selected]);
  function change(id,value){requestId.current=null;setError('');setPortions(p=>({...p,[id]:value}));}
  function remove(id){requestId.current=null;setError('');setPortions(p=>{const next={...p};delete next[id];return next;});}
+ function addModel(m,count){
+  try{change(m.id,initialModelPortion(data.stock[m.id],count));setAdded(list=>list.includes(m.id)?list:[...list,m.id]);}
+  catch(e){setError(e.message);}
+ }
+ function openAdd(){setError('');setAdded([]);setAdding(true);}
+ // Al cerrar la hoja se despliega el último modelo agregado para ajustar docenas o colores.
+ function closeAdd(){
+  setAdding(false);
+  const last=added.filter(id=>Object.hasOwn(portions,id)).at(-1);
+  if(last){setExpanded(last);setScrollTarget(last);}
+ }
+ function undoAdded(){added.forEach(remove);setAdded([]);}
  async function save(e){
   e.preventDefault();setError('');
   try{
@@ -230,42 +292,32 @@ function OrderEditPanel({order,data,busy,onSave,onCancel}){
    await onSave({orderId:order.id,lines,expectedRevision:order.revision,requestId:requestId.current});
   }catch(err){setError(err.message);}
  }
- return <form className="ev-order-edit-panel" onSubmit={save} aria-label="Modificar modelos y cantidades del pedido">
+ return <form ref={panel} className="ev-order-edit-panel" onSubmit={save} aria-label="Modificar modelos y cantidades del pedido">
   <div className="ev-order-edit-heading"><h3>Editar modelos y cantidades</h3>
    <p>Los modelos existentes conservan su precio confirmado; los nuevos usan su precio vigente.
     Las docenas siguen siendo surtidas y las unidades adicionales exigen colores distintos.</p></div>
-  <label className="search ev-order-edit-search"><span aria-hidden="true">⌕</span>
-   <input type="search" placeholder="Buscar modelo para agregar" aria-label="Buscar modelos para editar pedido"
-    value={search} onChange={e=>setSearch(e.target.value)}/></label>
-  {available.length>0?<div className="ev-order-edit-add-list" aria-label="Agregar modelos con stock">
-   {available.map(({model:m,count})=>{
-    const badge=recentLabel(m,now,data.stock[m.id]);
-    return <button type="button" key={m.id} className="ev-order-edit-add"
-     disabled={busy} onClick={()=>{
-      try{change(m.id,initialModelPortion(data.stock[m.id],count));}
-      catch(e){setError(e.message);}
-     }}>
-     <ProductImage model={m}/><span><strong>{m.name}</strong>
-      {badge&&<span className={'ev-recent-model'+(badge==='Stock nuevo'?' ev-restocked-model':'')}>{badge}</span>}
-      <small>Talla {m.size_label} · {formatAvailableDozens(data.stock[m.id]?.available??0)} libres</small></span>
-     <b aria-hidden="true">＋</b>
-    </button>;
-   })}
-  </div>:<p className="form-hint">{search.trim()?'Ningún modelo con stock coincide con la búsqueda.':'No hay otros modelos con stock para agregar.'}</p>}
   <div className="ev-order-edit-selected">
    {selected.map(m=><PortionEditor key={m.id} model={m} colors={data.colors}
     stock={effectiveStock[m.id]} selection={portions[m.id]} busy={busy}
+    collapsed={expanded!==m.id&&valid.has(m.id)} onToggle={valid.has(m.id)?()=>setExpanded(v=>v===m.id?null:m.id):undefined}
     onChange={v=>change(m.id,v)} onRemove={()=>remove(m.id)}/>)}
    {!selected.length&&<p className="form-hint">El pedido debe conservar al menos un modelo.</p>}
   </div>
+  <button type="button" className="ev-order-edit-add-open" aria-haspopup="dialog" aria-expanded={adding} disabled={busy} onClick={openAdd}>
+   <span className="ev-order-edit-add-plus" aria-hidden="true">＋</span>
+   <span><strong>Agregar modelo</strong><small>{addable?addable+(addable===1?' modelo con stock':' modelos con stock'):'Sin otros modelos con stock'}</small></span>
+   <UiIcon name="chevron"/>
+  </button>
+  <AddModelSheet open={adding} onClose={closeAdd} available={available} added={added} portions={portions} data={data} busy={busy} error={adding?error:''}
+   onAdd={addModel} onRemove={remove} onUndo={undoAdded}/>
+  <p className="small-note">Solo pedidos activos sin pagos, entregas ni enlace privado activo. No modifica cobros ya realizados ni envía mensajes automáticamente.</p>
   <div className="ev-order-edit-footer">
+   {error&&<p className="form-error" role="alert">{error}</p>}
    <span>Total propuesto <strong>{formatBs(preview)}</strong></span>
    <div><button type="button" className="button button-outline" onClick={onCancel}>Cancelar</button>
     <button type="submit" className="button button-primary" disabled={busy||!selected.length}>
      {busy?'Guardando…':'Guardar cambios'}</button></div>
   </div>
-  {error&&<p className="form-error" role="alert">{error}</p>}
-  <p className="small-note">Solo pedidos activos sin pagos, entregas ni enlace privado activo. No modifica cobros ya realizados ni envía mensajes automáticamente.</p>
  </form>;
 }
 function Orders({data:workspace,focusOrder,onClearFocus,onRepeat,onReport,onComplete,onQuick,onIssueLink,onRevokeLink,onConvertLegacy,onUpdateFulfillment,onPrint,onPrintLabels,onEdit,onArchiveOrder,onArchiveCompleted,onPreparation,onReviewPayments,busy,canManage=true}){

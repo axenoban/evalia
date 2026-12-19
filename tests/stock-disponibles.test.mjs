@@ -35,7 +35,7 @@ test('venta física, añadir y corregir error de carga',()=>{
 });
 test('interfaz y servidor: operaciones, confirmación y cálculo bajo bloqueo',()=>{
  const page=workspaceSource();
- assert.match(page,/\['set_available','= Registrar disponibles'\],\['correct_published','✎ Corregir error de carga'\]/);
+ assert.match(page,/\['set_available','= Registrar disponibles',[^\]]*\],\['correct_published','✎ Corregir error de carga',/);
  assert.match(page,/<small>Publicadas<\/small><b>\{rup\(stock\.published\?\?stock\.on_hand\)\}<\/b><\/div><div><small>Vendidas<\/small>/);
  assert.match(page,/operation==='correct_published'&&!await ask\(/);
  const sql=read('supabase/migrations/20261128220000_stock_ventas_fisicas.sql');

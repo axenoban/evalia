@@ -7,7 +7,8 @@ const api=readFileSync(new URL('../web/lib/api.js',import.meta.url),'utf8');
 const style=readFileSync(new URL('../web/app/orders.css',import.meta.url),'utf8');
 const toastCss=readFileSync(new URL('../web/app/toasts.css',import.meta.url),'utf8');
 const orders=componentSource('Orders');
-const editor=componentSource('OrderEditPanel');
+// UX-3: la lista para agregar modelos vive en la hoja AddModelSheet, que usa el panel de edición.
+const editor=componentSource('OrderEditPanel')+componentSource('AddModelSheet');
 
 test('tarjetas completadas con tratamiento suave distinto de activas y talla resumida',()=>{
  assert.match(orders,/data-order-status=\{o.status\}/);
