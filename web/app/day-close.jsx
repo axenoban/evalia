@@ -1,7 +1,9 @@
 'use client';
-// Cierre del día de feria (19-12-2026, maqueta aprobada «Corte y socios»): después del conteo se anota el dinero cobrado
-// (total y, de eso, QR). Uno por día de feria; si se anota al día siguiente se elige el día de la feria. Corregir un
-// cierre guardado es solo del propietario. El propietario ve además lo vendido a precio de lista y la diferencia.
+// Cierre del día de feria (19-12-2026, maqueta aprobada «Corte y socios» y ajuste del mismo día): después del conteo se
+// anota el dinero cobrado (total y, de eso, QR y lo de otras tallas). Solo las tallas de Evalia cuentan para Evalia; lo
+// de otras tallas se sugiere a precio de lista y se puede cambiar. Uno por día de feria; si se anota al día siguiente se
+// elige el día de la feria. Corregir un cierre guardado es solo del propietario. El propietario ve además lo vendido a
+// precio de lista y la diferencia.
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {loadDayClose,saveDayClose} from '../lib/api.js';
 import {boliviaDayOf,dayLabel,fairDateChoices,financeError,parseMoney} from '../lib/finance-period.js';
@@ -10,6 +12,8 @@ import {money} from './finance-parts.jsx';
 import {Notice,displayDate,uuid} from './ui-common.jsx';
 
 const plural=(n,one,many)=>n+' '+(n===1?one:many);
+const bsText=cents=>String(Number(cents)/100);
+const sizesList=sizes=>(sizes??[]).map(s=>'talla '+s.size+' ('+s.units+')').join(', ');
 
 export default function DayClose({onCount}){
  const [data,setData]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[message,setMessage]=useState('');
@@ -29,25 +33,34 @@ export default function DayClose({onCount}){
 function DayCloseForm({data,message,setMessage,onCount,onSaved}){
  const {ask}=useConfirmation();
  const owner=Boolean(data.is_owner),last=data.last,pending=data.pending??{units:0,list_cents:0,models:[]};
+ const others=data.others??{units:0,list_cents:0,sizes:[]},owned=(data.owned_sizes??[]).join(', ')||'—';
+ const suggested=Number(others.list_cents)>0?bsText(others.list_cents):'';
  const choices=fairDateChoices(data.today,data.min_date);
  // El propietario puede corregir el último cierre guardado (mismo día de feria, mismas ventas; cambia el dinero).
  const correctable=owner&&last?[[last.fair_date,'Corregir '+dayLabel(last.fair_date,{weekday:true})]]:[];
  const options=[...choices,...correctable.filter(([day])=>!choices.some(([d])=>d===day))];
  const [fairDate,setFairDate]=useState(options[0]?.[0]??null);
  const correcting=Boolean(last&&fairDate===last.fair_date);
- const [total,setTotal]=useState(correcting?String(Number(last.total_cents)/100):''),[qr,setQr]=useState(correcting?String(Number(last.qr_cents)/100):'');
+ const [total,setTotal]=useState(correcting?bsText(last.total_cents):''),[qr,setQr]=useState(correcting?bsText(last.qr_cents):'');
+ const [other,setOther]=useState(correcting?(Number(last.others_cents)>0?bsText(last.others_cents):''):suggested);
  const [tried,setTried]=useState(false),[busy,setBusy]=useState(false),[formError,setFormError]=useState('');
  const requestId=useRef(null);
  const totalCents=parseMoney(total),qrCents=parseMoney(qr===''?'0':qr);
+ const otherCents=parseMoney(other===''?'0':other);
  const qrOk=qrCents!==null&&(totalCents===null||qrCents<=totalCents);
- const valid=fairDate&&totalCents!==null&&qrOk;
+ const otherOk=otherCents!==null&&(totalCents===null||otherCents<=totalCents);
+ const valid=fairDate&&totalCents!==null&&qrOk&&otherOk;
  const units=correcting?Number(last.units):Number(pending.units),list=correcting?Number(last.list_cents):Number(pending.list_cents);
- const diff=totalCents===null?null:Number(totalCents)-list;
+ const otherUnits=correcting?Number(last.others_units??0):Number(others.units);
+ // El campo de otras tallas aparece si hubo ventas de otras tallas o si ya tiene un monto.
+ const showOther=otherUnits>0||other!=='';
+ const evalia=totalCents!==null&&otherOk?Number(totalCents)-Number(otherCents):null;
+ const diff=evalia===null?null:evalia-list;
  const change=fn=>value=>{requestId.current=null;setFormError('');setMessage('');fn(value);};
  function pick(day){
   change(setFairDate)(day);
-  if(last&&day===last.fair_date){setTotal(String(Number(last.total_cents)/100));setQr(String(Number(last.qr_cents)/100));}
-  else if(correcting){setTotal('');setQr('');}
+  if(last&&day===last.fair_date){setTotal(bsText(last.total_cents));setQr(bsText(last.qr_cents));setOther(Number(last.others_cents)>0?bsText(last.others_cents):'');}
+  else if(correcting){setTotal('');setQr('');setOther(suggested);}
  }
  async function save(e){
   e.preventDefault();setTried(true);setFormError('');
@@ -55,12 +68,13 @@ function DayCloseForm({data,message,setMessage,onCount,onSaved}){
   const cash=totalCents-qrCents;
   if(!await ask({severity:correcting?'warning':'info',title:(correcting?'Corregir':'Guardar')+' el cierre de la feria del '+dayLabel(fairDate,{weekday:true}),
    message:correcting?'Se reemplaza el dinero anotado para ese día. Las prendas vendidas no cambian.':'Después solo el propietario puede corregirlo.',
-   facts:[{label:'Prendas vendidas',value:String(units)},{label:'Total cobrado',value:money(totalCents)},{label:'Efectivo',value:money(cash)},{label:'QR',value:money(qrCents)}],
+   facts:[{label:'Prendas de Evalia vendidas',value:String(units)},{label:'Total cobrado',value:money(totalCents)},{label:'Efectivo',value:money(cash)},{label:'QR',value:money(qrCents)},
+    ...(Number(otherCents)>0?[{label:'De otras tallas',value:money(otherCents)},{label:'Para Evalia',value:money(evalia)}]:[])],
    confirmLabel:correcting?'Corregir cierre':'Guardar cierre'}))return;
   if(!requestId.current)requestId.current=uuid();
   setBusy(true);
   try{
-   const result=await saveDayClose({fairDate,totalCents:Number(totalCents),qrCents:Number(qrCents),requestId:requestId.current});
+   const result=await saveDayClose({fairDate,totalCents:Number(totalCents),qrCents:Number(qrCents),othersCents:Number(otherCents),requestId:requestId.current});
    requestId.current=null;
    await onSaved(result.replayed?'Ese cierre ya estaba guardado.':result.corrected?'Cierre del '+dayLabel(fairDate)+' corregido.'
     :'Cierre del día guardado para la feria del '+dayLabel(fairDate,{weekday:true})+': '+plural(Number(result.units),'prenda','prendas')+', '+money(totalCents)+'.');
@@ -79,8 +93,8 @@ function DayCloseForm({data,message,setMessage,onCount,onSaved}){
       <p className="small-note">Si lo anotas al día siguiente, elige el día de la feria: las ventas cuentan para ese día.</p>
      </fieldset>
      <div className="field"><span className="field-label">1. Conteo</span>
-      {correcting?<p className="ev-fin-explain">Ese cierre tiene <b>{plural(units,'prenda vendida','prendas vendidas')}</b>. Al corregir solo cambia el dinero.</p>
-       :units>0?<p className="ev-fin-explain">Desde {displayDate(pending.since)}: <b>{plural(units,'prenda vendida','prendas vendidas')}</b> en {plural(pending.models.length,'modelo','modelos')}.</p>
+      {correcting?<p className="ev-fin-explain">Ese cierre tiene <b>{plural(units,'prenda vendida','prendas vendidas')}</b> de las tallas de Evalia{otherUnits>0?' y '+plural(otherUnits,'prenda','prendas')+' de otras tallas':''}. Al corregir solo cambia el dinero.</p>
+       :units>0||otherUnits>0?<p className="ev-fin-explain">Desde {displayDate(pending.since)}: <b>{plural(units,'prenda vendida','prendas vendidas')}</b> de las tallas de Evalia ({owned}){otherUnits>0?<> y <b>{plural(otherUnits,'prenda','prendas')}</b> de otras tallas ({sizesList(others.sizes)})</>:''}.</p>
        :<p className="ev-fin-explain is-warn">No hay ventas registradas desde el último cierre. Primero haz el «Conteo de feria».</p>}
       {!correcting&&onCount&&<button type="button" className="ev-section-link ev-fin-count-link" onClick={onCount}>{units>0?'Revisar conteo':'Ir al conteo'}</button>}
      </div>
@@ -91,12 +105,15 @@ function DayCloseForm({data,message,setMessage,onCount,onSaved}){
        <label className="field"><span className="field-label">De eso, por QR (Bs)</span><input inputMode="decimal" value={qr} placeholder="0" disabled={busy} aria-invalid={!qrOk&&(tried||qr!=='')?true:undefined} onChange={e=>change(setQr)(e.target.value)}/>
         {!qrOk&&(tried||qr!=='')&&<small className="form-error">El QR no puede ser mayor que el total.</small>}</label>
       </div>
-      <p className="small-note" aria-live="polite">{totalCents!==null&&qrOk?'Efectivo '+money(totalCents-qrCents)+' · QR '+money(qrCents):'Total = efectivo + QR.'}</p>
+      {showOther&&<label className="field"><span className="field-label">De eso, de otras tallas (Bs)</span><input inputMode="decimal" value={other} placeholder="0" disabled={busy} aria-invalid={!otherOk?true:undefined} onChange={e=>change(setOther)(e.target.value)}/>
+       {!otherOk?<small className="form-error">No puede ser mayor que el total, con hasta 2 decimales.</small>
+        :<small className="small-note">{!correcting&&Number(others.list_cents)>0?'Sugerido a precio de lista: '+money(others.list_cents)+'. Cámbialo si cobraste otro monto. ':''}No entra en las cuentas de Evalia.</small>}</label>}
+      <p className="small-note" aria-live="polite">{totalCents!==null&&qrOk?'Efectivo '+money(totalCents-qrCents)+' · QR '+money(qrCents)+(evalia!==null&&Number(otherCents)>0?' · para Evalia '+money(evalia):''):'Total = efectivo + QR.'}</p>
      </div>
      {formError&&<p className="form-error" role="alert">{formError}</p>}
      <button type="submit" className="button button-primary" disabled={busy||!fairDate}>{busy?'Guardando…':correcting?'Corregir cierre del día':'Guardar cierre del día'}</button>
     </>}
-    {last&&<p className="small-note">Último cierre: feria del {dayLabel(last.fair_date,{weekday:true})} · {plural(Number(last.units),'prenda','prendas')} · {money(last.total_cents)}{last.corrected_at?' · corregido el '+dayLabel(boliviaDayOf(last.corrected_at)):''}.</p>}
+    {last&&<p className="small-note">Último cierre: feria del {dayLabel(last.fair_date,{weekday:true})} · {plural(Number(last.units),'prenda','prendas')} de Evalia · {money(last.total_cents)}{Number(last.others_cents)>0?' (otras tallas '+money(last.others_cents)+')':''}{last.corrected_at?' · corregido el '+dayLabel(boliviaDayOf(last.corrected_at)):''}.</p>}
    </form>
    {owner&&<section className="surface pad ev-fin-card" aria-labelledby="ev-day-owner">
     <h2 id="ev-day-owner" className="ev-fin-title">Lo que ves tú</h2>
@@ -105,11 +122,11 @@ function DayCloseForm({data,message,setMessage,onCount,onSaved}){
      <tbody>{pending.models.map(m=><tr key={m.model_id}><th scope="row">{m.name} <small>T. {m.size}</small></th><td>{m.units}</td><td>{money(m.list_cents)}</td>
       <td>{m.cuts?.length?m.cuts.map(n=>'Corte '+n).join(', '):'—'}</td></tr>)}</tbody></table></div>}
     <div className="ev-fin-lines">
-     <div><span>Estimado a precio de lista ({units})</span><b>{money(list)}</b></div>
-     <div><span>Cobrado</span><b>{money(totalCents)}</b></div>
+     <div><span>Tallas de Evalia a precio de lista ({units})</span><b>{money(list)}</b></div>
+     <div><span>Cobrado para Evalia</span><b>{money(evalia)}</b></div>
      <div className="ev-fin-total"><span>Diferencia</span><b className={diff!==null&&diff<0?'ev-fin-warn':''}>{diff===null?'—':(diff>0?'+ ':diff<0?'− ':'')+money(Math.abs(diff))}</b></div>
     </div>
-    <p className="small-note">La diferencia es descuento, regateo o un error de conteo. El corte mide la ganancia a precio de lista; el <b>resultado del mes usa lo cobrado</b>.</p>
+    <p className="small-note">La diferencia es descuento, regateo o un error de conteo. El corte mide la ganancia a precio de lista; el <b>resultado del mes usa lo cobrado para Evalia</b> (total menos otras tallas).</p>
    </section>}
   </div>
  </div>;

@@ -2,7 +2,8 @@
 // cuentas solo para mostrar la vista previa mientras se escribe (centavos enteros con BigInt, divisiones hacia abajo).
 import {parseHundredths} from './cost-sheet.js';
 
-export const CUT_CLOSE_PERCENT=90;
+// Desde 90 % vendido el corte se marca «Listo para cerrar»: es solo un aviso; el propietario cierra cuando decide.
+export const CUT_READY_PERCENT=90;
 export const PAYOUT_PERCENT=40;
 export const PAYOUT_PERCENT_HIGH=50;
 const MONTHS=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
@@ -77,7 +78,7 @@ export function cutMargin(revenueKnownCents,costCents){
  return Number((revenue-cost)*1000n/revenue)/10;
 }
 export const CUT_STATUS=Object.freeze({open:'Abierto',ready:'Listo para cerrar',soldout:'Agotado',closed:'Cerrado'});
-// Orden de la lista: primero los que se pueden cerrar, luego abiertos, agotados y cerrados; dentro, el más nuevo primero.
+// Orden de la lista: primero los listos para cerrar (90 %), luego abiertos, agotados y cerrados; dentro, el más nuevo primero.
 export function sortCuts(cuts){
  const rank={ready:0,open:1,soldout:2,closed:3};
  return [...(cuts??[])].sort((a,b)=>(rank[a.status]??9)-(rank[b.status]??9)||b.number-a.number);

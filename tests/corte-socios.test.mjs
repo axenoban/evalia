@@ -4,11 +4,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {ACCESS_ACTIONS,ACCESS_KEYS,normalizePermissions} from '../web/lib/access.js';
-import {CUT_CLOSE_PERCENT,PAYOUT_PERCENT,PAYOUT_PERCENT_HIGH,addDays,boliviaDayOf,closePreview,cutMargin,dayLabel,fairDateChoices,
+import {CUT_READY_PERCENT,PAYOUT_PERCENT,PAYOUT_PERCENT_HIGH,addDays,boliviaDayOf,closePreview,cutMargin,dayLabel,fairDateChoices,
  financeError,parseMoney,payoutPlan,periodLabel,sharedSplit,sortCuts} from '../web/lib/finance-period.js';
 
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const sql=read('supabase/migrations/20261219130000_corte_y_socios.sql');
+// Ajuste del mismo día: tallas de Evalia, inicio 18-12, cierre con fecha de fin y lo de otras tallas en la feria.
+const fix=read('supabase/migrations/20261219150000_corte_tallas_evalia.sql');
 
 test('gasto compartido: 25 % por socio hacia abajo y Evalia el resto, igual que partner_share_cents',()=>{
  assert.deepEqual(sharedSplit(17000n),{evalia:8500n,each:4250n});
@@ -89,15 +91,17 @@ test('cierre del día: se ofrecen hoy y ayer desde la fecha mínima; dinero con 
  assert.match(sql,/raise exception 'Ese mes ya está cerrado: el cierre del día no se puede cambiar'/);
 });
 
-test('cortes: orden de la lista, margen con lo que tiene costo y cierre desde 90 %',()=>{
+test('cortes: orden de la lista, margen con lo que tiene costo y aviso de listo desde 90 %',()=>{
  const cuts=[{number:1,status:'closed'},{number:2,status:'ready'},{number:3,status:'open'},{number:4,status:'open'},{number:5,status:'soldout'}];
  assert.deepEqual(sortCuts(cuts).map(c=>c.number),[2,4,3,5,1]);
  assert.deepEqual(sortCuts(null),[]);
  assert.equal(cutMargin(38000,25200),33.6);
  assert.equal(cutMargin(0,0),null);
  assert.equal(cutMargin(null,100),null);
- assert.equal(CUT_CLOSE_PERCENT,90);
- assert.match(sql,/'closable',r\.closed_at is null and r\.rem>0 and r\.pct>=90 and r\.next_open is not null/);
+ assert.equal(CUT_READY_PERCENT,90);
+ // El 90 % es solo un aviso: el propietario puede cerrar cualquier corte abierto con prendas.
+ assert.match(fix,/when r\.pct>=90 then 'ready' else 'open' end/);
+ assert.match(fix,/'closable',r\.closed_at is null and r\.rem>0,/);
  // Ventas FIFO por modelo; correcciones LIFO; el costo de cada llegada queda fijo con la ficha de ese día.
  assert.match(sql,/create or replace function evalia_security\.cut_lot_cost\(p_size text, p_day date\)/);
 });
@@ -130,13 +134,14 @@ test('accesos: «Registrar gastos» nueva; cortes con ver costos; mes, socios y 
  }
  assert.match(sql,/revoke all on public\.finance_settings,public\.finance_cut_closures,public\.finance_day_closes,public\.finance_expenses,\n public\.finance_period_closes from public,anon,authenticated,service_role;/);
  assert.equal(financeError({code:'42501',message:'x'},'y'),'Tu cuenta no tiene este acceso. Pide al propietario que revise tus accesos.');
- assert.equal(financeError({code:'23514',message:'Se puede cerrar desde 90 % vendido'},'y'),'Se puede cerrar desde 90 % vendido');
+ assert.equal(financeError({code:'22023',message:'La fecha de cierre va del 18-12-2026 a hoy'},'y'),'La fecha de cierre va del 18-12-2026 a hoy');
 });
 
 test('interfaz: pestañas por acceso, cierre del día en Productos y la vista previa no decide el cierre',()=>{
  const api=read('web/lib/api.js');
  for(const fn of ['get_evalia_cuts','close_evalia_cut','get_evalia_day_close','save_evalia_day_close','list_evalia_expenses',
-  'record_evalia_expense','void_evalia_expense','get_evalia_period_result','close_evalia_period','set_evalia_partner_names'])
+  'record_evalia_expense','void_evalia_expense','get_evalia_period_result','close_evalia_period','set_evalia_partner_names',
+  'set_evalia_cuts_start','set_evalia_owned_sizes'])
   assert.ok(api.includes("'"+fn+"'"),fn);
  const catalog=read('web/app/catalog-panel.jsx');
  assert.match(catalog,/import DayClose from '\.\/day-close\.jsx';/);
@@ -146,5 +151,42 @@ test('interfaz: pestañas por acceso, cierre del día en Productos y la vista pr
  assert.match(month,/closePeriod\(\{periodStart:data\.period\.start,cashCents:Number\(cashCents\),reserveCents:Number\(reserveCents\),requestId:requestId\.current\}\)/);
  assert.match(month,/const closable=!closed&&ended&&!unknown&&inputsOk;/);
  assert.match(read('web/app/day-close.jsx'),/\{owner&&<section[^>]*aria-labelledby="ev-day-owner"/);
- assert.match(read('web/app/stock-tools.jsx'),/Cada día con llegada abre un corte nuevo en Finanzas/);
+ assert.match(read('web/app/stock-tools.jsx'),/Cada día con llegada de tallas de Evalia abre un corte nuevo en Finanzas/);
+});
+
+test('ajuste de cortes: solo tallas de Evalia, inicio el 18-12 y cierre cuando decide el propietario',()=>{
+ // Decisiones del propietario: hoy solo M es de Evalia; el primer corte empieza el 18-12-2026.
+ assert.match(fix,/add column evalia_sizes text\[\] not null default array\['M'\]::text\[\]/);
+ assert.match(fix,/update public\.finance_settings set cuts_start_date='2026-12-18'/);
+ // El motor de cortes y las llegadas que abren cortes solo miran las tallas de Evalia.
+ assert.equal([...fix.matchAll(/mo\.size_label=any\(v_sizes\)/g)].length,4);
+ // Pedido mixto: la parte de Evalia de lo cobrado, acumulada para que sume exacto a lo largo de los meses.
+ assert.match(fix,/round\(least\(full_c,before_c\+in_c\)::numeric\*total\/full_c\)::bigint-round\(least\(full_c,before_c\)::numeric\*total\/full_c\)::bigint/);
+ // Feria: para Evalia cuenta el total menos lo de otras tallas.
+ assert.match(fix,/sum\(total_cents-others_cents\)/);
+ assert.match(fix,/check \(others_cents>=0 and others_cents<=total_cents\)/);
+ // Sin corte siguiente, lo que queda espera la próxima llegada.
+ assert.match(fix,/if i>n then return null; end if;/);
+ // Cerrar con fecha de fin: hoy cierra en ese momento; un día anterior, al final de ese día.
+ assert.match(fix,/v_at:=case when v_end=v_today then now\(\) else evalia_security\.bolivia_start\(v_end\+1\) end;/);
+ // El inicio y las tallas quedan fijos con el primer cierre guardado; solo el propietario los cambia.
+ const guard=(fn,check)=>assert.match(fix,new RegExp('function public\\.'+fn+'\\([^)]*\\)[\\s\\S]{0,600}?'+check),fn);
+ guard('get_evalia_cuts',"if not public\\.evalia_can\\('vercostos'\\)");
+ guard('close_evalia_cut','if not public\\.is_evalia_owner\\(\\)');
+ guard('set_evalia_cuts_start','if not public\\.is_evalia_owner\\(\\)');
+ guard('set_evalia_owned_sizes','if not public\\.is_evalia_owner\\(\\)');
+ guard('get_evalia_day_close',"if not public\\.evalia_can\\('conteo'\\)");
+ guard('save_evalia_day_close',"if not public\\.evalia_can\\('conteo'\\)");
+ assert.equal([...fix.matchAll(/v_lock:=evalia_security\.settings_lock\(\);/g)].length,2);
+ const fns=[...fix.matchAll(/create or replace function public\.([a-z_]+)\(/g)].map(m=>m[1]);
+ assert.deepEqual(fns,['get_evalia_cuts','close_evalia_cut','set_evalia_cuts_start','set_evalia_owned_sizes','get_evalia_day_close','save_evalia_day_close']);
+ for(const fn of fns){
+  assert.match(fix,new RegExp('revoke all on function public\\.'+fn+'\\([^)]*\\) from public,anon,service_role;'),fn);
+  assert.match(fix,new RegExp('grant execute on function public\\.'+fn+'\\([^)]*\\) to authenticated;'),fn);
+ }
+ assert.match(fix,/alter table public\.finance_day_closes\n add column others_cents/);
+ // Interfaz: el cierre envía la fecha de fin y el cierre del día la parte de otras tallas.
+ assert.match(read('web/app/finance-cuts.jsx'),/closeCut\(cut\.date,requestId\.current,end\)/);
+ assert.match(read('web/app/day-close.jsx'),/othersCents:Number\(otherCents\)/);
+ assert.match(read('web/lib/api.js'),/p_others_cents:othersCents/);
 });

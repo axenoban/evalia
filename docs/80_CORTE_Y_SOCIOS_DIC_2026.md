@@ -4,16 +4,19 @@ Estado: **en producción desde el 19-12-2026.** El propietario aprobó las regla
 
 Rama: `claude/epic-cerf-0tu9dr`, PR [axenoban/evalia#54](https://github.com/axenoban/evalia/pull/54). Publicado `4afdb9e` en `dev/evalia-core` y `main` por avance rápido desde `cc5dab2`. Continúa el documento [79](79_FINANZAS_ACCESOS_COSTOS_DIC_2026.md): reemplaza las pestañas deshabilitadas «Caja» y «Reparto a socios».
 
+**Ajuste del mismo día (sección 9):** las finanzas cuentan solo las **tallas de Evalia** (hoy M), los cortes empiezan el **18-12-2026** y cada corte se cierra el día que el propietario elija. Las reglas de las secciones 1 a 4 ya incluyen el ajuste.
+
 > **Cifras:** todas las de este documento, de las pruebas y del simulador son **sintéticas**. Las cifras reales del propietario no se guardan en este repositorio público. Se cargan en la aplicación.
 
 ## 1. Decisiones del propietario
 
 | Tema | Decisión |
 |---|---|
-| Inicio | Los cortes empiezan el **19-12-2026**, día de feria. El stock de ese día forma el primer corte («stock inicial»). |
-| Corte | Uno por **llegada de mercadería**. Se cierra al agotarse, o antes, a mano, cuando ya se vendió **90 %**. |
+| Tallas | Solo las **tallas de Evalia** (hoy M) entran en cortes, cierre del día y mes. Las demás son stock de un tercero que Evalia publica y administra. Costos por talla sigue aceptando todas. |
+| Inicio | Los cortes empiezan el **18-12-2026**, con la llegada y las ventas de ese día (ajuste; antes 19-12-2026). El propietario puede mover el inicio hasta el primer cierre guardado. |
+| Corte | Uno por **llegada de mercadería** de las tallas de Evalia. Se cierra al agotarse, o **el día que el propietario elija** (hoy o una fecha anterior). El 90 % vendido es solo un aviso. |
 | Costo | El de la ficha de la talla del día de la llegada. Cambiar después la tela o la ficha no cambia los cortes anteriores. |
-| Cierre del día | Al final de la feria se registra el **total cobrado** (y cuánto fue por QR). Se puede registrar al día siguiente eligiendo la fecha de la feria. |
+| Cierre del día | Al final de la feria se registra el **total cobrado** (y cuánto fue por QR) y, si hubo, **cuánto fue de otras tallas**. Se puede registrar al día siguiente eligiendo la fecha de la feria. |
 | Gastos | De Evalia, o compartidos: **50 % Evalia y 25 % cada socio**. Ejemplo sintético: luz 170 Bs → Evalia 85 Bs, cada socio 42,50 Bs. |
 | Socios | **Una vez al mes**: 40 % de la utilidad neta en partes iguales; 50 % cuando la reserva cubre 2 meses de gastos. |
 | Criterio | Financieramente correcto: el corte mide la ganancia bruta del lote; el mes mide la utilidad neta con el dinero **cobrado**. |
@@ -22,20 +25,24 @@ Rama: `claude/epic-cerf-0tu9dr`, PR [axenoban/evalia#54](https://github.com/axen
 
 ### 2.1 Cortes (pestaña «Cortes»)
 
-- Un corte = un día de llegada en hora de Bolivia. Cuentan «Cargar llegada» y el alta de un modelo con stock. Las llegadas del mismo día se suman al mismo corte.
+- Un corte = un día de llegada de las tallas de Evalia, en hora de Bolivia. Cuentan «Cargar llegada» y el alta de un modelo con stock. Las llegadas del mismo día se suman al mismo corte. Una llegada solo de otras tallas no abre corte.
 - **Costo fijo por prenda:** el de la ficha de su talla al terminar el día de la llegada. Si la talla no tenía ficha, el de la primera ficha que se guarde. Si nunca tuvo, la prenda queda «sin costo» y se avisa.
 - **Ventas:** pedidos confirmados y ventas físicas del conteo salen de la llegada **más antigua** de ese modelo con prendas.
 - **Correcciones de stock:** las que suben entran en el lote más nuevo; las que bajan descuentan desde el más nuevo. Un pedido archivado como prueba cuenta como corrección.
 - **Cierre:**
   - automático al agotarse;
-  - manual (solo propietario) desde 90 % vendido, si ya existe un corte más nuevo abierto con prendas propias.
-  - Lo que queda **pasa** a ese corte con su costo, sin ganancia ni pérdida hasta venderse. Las ventas posteriores al cierre se informan en el corte siguiente.
+  - manual (solo propietario) **en cualquier momento**, eligiendo el último día del corte: desde el día del corte hasta hoy. Si es hoy, cierra en ese momento; si es un día anterior, cuenta las ventas hasta el final de ese día. No hace falta esperar a que recojan los pedidos: un pedido confirmado ya cuenta como vendido.
+  - Desde 90 % vendido el corte se marca «Listo para cerrar» (solo aviso).
+  - Lo que queda **pasa** al corte abierto más nuevo con su costo, sin ganancia ni pérdida hasta venderse. Las ventas posteriores al cierre se informan en ese corte.
+  - Si no hay un corte más nuevo, lo que queda **espera la próxima llegada** (tarjeta «En espera de la próxima llegada»): sus ventas se cuentan en el corte de esa llegada.
+- **Inicio:** el propietario puede cambiar el día del primer corte (hasta 90 días atrás) mientras no exista ningún cierre guardado (del día, de un corte o del mes) ni gastos anteriores a la nueva fecha. El inicio de cada llegada es el día en que se cargó.
 - El corte mide la ganancia bruta a **precio de venta** (pedido) o **de lista** (feria). Es la ganancia esperada del lote, no el dinero cobrado.
 
 ### 2.2 Cierre del día (Productos → «Cierre del día»)
 
 - Requiere la clave «Registrar conteo y cierre del día» (`conteo`).
 - Muestra las prendas vendidas en feria desde el último cierre (lo registrado en el conteo) y pide el total cobrado y la parte por QR.
+- Si en el conteo hubo ventas de otras tallas, pide también **«De eso, de otras tallas»**, sugerido a precio de lista y editable. Para Evalia cuenta el total menos esa parte.
 - Fecha: hoy o un día anterior posterior al último cierre. No se puede registrar dos veces el mismo día ni una fecha futura.
 - Corregir un cierre ya registrado es solo del propietario y solo cambia el dinero.
 - El propietario ve además el detalle por modelo, el estimado a precio de lista y la diferencia (descuentos, regateo o error de conteo).
@@ -49,19 +56,19 @@ Rama: `claude/epic-cerf-0tu9dr`, PR [axenoban/evalia#54](https://github.com/axen
 
 ### 2.4 Mes y socios (pestaña «Mes y socios», solo propietario)
 
-Periodos: el primero va del 19-12-2026 al 31-12-2026; luego meses completos.
+Periodos: el primero va del día de inicio de los cortes (18-12-2026) al 31-12-2026; luego meses completos.
 
-**Resultado con lo cobrado:**
+**Resultado con lo cobrado** (solo tallas de Evalia):
 
 | Línea | Cálculo |
 |---|---|
-| Pedidos cobrados | Pagos aprobados en el periodo, hasta el total del pedido. El costo entra en proporción a lo cobrado. |
-| Ferias cobradas | Total de los cierres del día del periodo. Costo: el de las prendas de esos días. |
+| Pedidos cobrados | Pagos aprobados en el periodo, hasta el total del pedido. El costo entra en proporción a lo cobrado. En un pedido con varias tallas cuenta solo la parte de Evalia, con la misma proporción de lo cobrado. |
+| Ferias cobradas | Total de los cierres del día del periodo menos lo de otras tallas. Costo: el de las prendas de Evalia de esos días. |
 | Ferias sin cierre del día | A precio de lista, con aviso, hasta que se registre el cierre. |
 | Gastos de Evalia | Gastos de Evalia + 50 % de los compartidos. |
 | **Utilidad neta** | Ventas cobradas − costo de lo vendido y cobrado − gastos de Evalia. |
 
-Los cobros de pedidos confirmados antes del 19-12-2026 se muestran aparte y no entran.
+Los cobros de pedidos confirmados antes del inicio se muestran aparte y no entran.
 
 **Reparto (ejemplo sintético):**
 
@@ -85,7 +92,7 @@ Los cobros de pedidos confirmados antes del 19-12-2026 se muestran aparte y no e
 | Pantalla o acción | Requiere |
 |---|---|
 | Cortes | `vercostos` |
-| Cerrar un corte | propietario |
+| Cerrar un corte, cambiar el inicio, elegir las tallas de Evalia | propietario |
 | Cierre del día | `conteo` (corregir: propietario) |
 | Gastos: ver y registrar | `gastos` |
 | Gastos: totales y anular | propietario |
@@ -97,8 +104,8 @@ El servidor aplica las mismas reglas. Las 5 tablas nuevas tienen RLS sin políti
 
 - **Ninguna tabla operativa cambia ni recibe disparadores.** La asignación por llegada se recalcula en cada lectura desde `inventory_events`, pedidos y entregas (`evalia_security.cut_flows`). El stock inicial se reconstruye desde el stock actual, así las prendas de los cortes siempre cuadran con el stock.
 - Tablas nuevas: `finance_settings`, `finance_cut_closures`, `finance_day_closes`, `finance_expenses`, `finance_period_closes`.
-- 10 funciones nuevas `security definer` con `search_path` vacío, ejecutables solo por `authenticated`:
-  - `get_evalia_cuts`, `close_evalia_cut`
+- 12 funciones `security definer` con `search_path` vacío, ejecutables solo por `authenticated` (10 del bloque y 2 del ajuste):
+  - `get_evalia_cuts`, `close_evalia_cut`, `set_evalia_cuts_start`, `set_evalia_owned_sizes`
   - `get_evalia_day_close`, `save_evalia_day_close`
   - `list_evalia_expenses`, `record_evalia_expense`, `void_evalia_expense`
   - `get_evalia_period_result`, `close_evalia_period`, `set_evalia_partner_names`
@@ -110,12 +117,13 @@ El servidor aplica las mismas reglas. Las 5 tablas nuevas tienen RLS sin políti
 | Archivo | Contenido |
 |---|---|
 | `supabase/migrations/20261219130000_corte_y_socios.sql` | clave `gastos`, tablas, motor de cortes, resultado del mes y funciones |
-| `supabase/tests/109_corte_socios.sql` | 84 pruebas con datos sintéticos: cortes, cierre, cierre del día, gastos, mes, socios y accesos |
-| `supabase/tests/090_e1_rpc_permissions.sql` | +10 funciones en el inventario (318 pruebas, 82 `security definer`) |
+| `supabase/migrations/20261219150000_corte_tallas_evalia.sql` | ajuste: tallas de Evalia, inicio 18-12-2026, cierre con fecha, espera de la próxima llegada, parte de otras tallas en la feria |
+| `supabase/tests/109_corte_socios.sql` | 113 pruebas con datos sintéticos: cortes, cierre con fecha, espera, cierre del día, gastos, mes, socios, tallas, inicio y accesos |
+| `supabase/tests/090_e1_rpc_permissions.sql` | +12 funciones en el inventario (326 pruebas, 84 `security definer`) |
 | `web/lib/finance-period.js`, `web/lib/api.js`, `web/lib/access.js` | reglas en el navegador, llamadas y clave `gastos` |
 | `web/app/finance-cuts.jsx`, `web/app/finance-month.jsx`, `web/app/finance-parts.jsx`, `web/app/finance-panel.jsx` | Finanzas |
 | `web/app/day-close.jsx`, `web/app/catalog-panel.jsx`, `web/app/stock-tools.jsx` | Cierre del día y avisos en llegada y conteo |
-| `tests/corte-socios.test.mjs` | 8 pruebas: reparto, vista previa, fechas, montos, cortes, accesos y conexiones de la interfaz |
+| `tests/corte-socios.test.mjs` | 9 pruebas: reparto, vista previa, fechas, montos, cortes, ajuste de tallas e inicio, accesos y conexiones de la interfaz |
 
 ## 6. Límites conocidos
 
@@ -163,6 +171,39 @@ El servidor aplica las mismas reglas. Las 5 tablas nuevas tienen RLS sin políti
 ## 8. Pendiente del propietario
 
 - Revisar los accesos: la clave nueva «Registrar gastos» solo la tiene el propietario.
-- Registrar hoy el conteo y el «Cierre del día».
-- Cargar las fichas de las tallas sin costo (la pestaña «Cortes» las lista): sin ficha, el mes no se puede cerrar.
+- Antes del primer cierre guardado, revisar en «Cortes» el inicio y las tallas de Evalia: el primer cierre (del día, de un corte o del mes) los deja fijos.
+- Registrar el conteo y el «Cierre del día»: un solo cierre cubre todo desde el inicio (18 y 19-12-2026).
 - Preguntas abiertas del doc 79, sección 7.
+
+## 9. Ajuste del 19-12-2026: tallas de Evalia, inicio y fin de cada corte
+
+**Pedido del propietario:** las tallas XL (y 2XL) son stock de un tercero que Evalia publica y administra; Evalia solo tiene como stock propio la talla M. Los cortes y las finanzas deben contar solo M. El primer corte no incluía la llegada y las ventas del 18-12-2026. Además, un corte no puede quedar abierto sin fin esperando que un cliente recoja su pedido.
+
+**Decisiones del propietario:**
+
+| Tema | Respuesta |
+|---|---|
+| Cortes | «Por llegada, fechas editables»: cada llegada abre un corte, el inicio se puede cambiar y un corte se cierra cualquier día. Lo que queda pasa al corte abierto más nuevo o espera la próxima llegada. El corte 1 empieza el 18-12-2026. |
+| Tallas | «Por talla: M»: en Finanzas el propietario elige las tallas de Evalia. En pedidos mixtos cuenta solo la parte de M, con la misma proporción de lo cobrado. Costos por talla sigue con todas. |
+| Feria | «Total y parte de otras tallas»: el cierre del día anota el total y la parte de otras tallas (sugerida a precio de lista, editable). Para Evalia: total − otras tallas. |
+
+**Decisión técnica:** «Cambiar inicio» aplica al **primer corte** (el inicio de todos). El inicio de un corte por llegada es el día en que se cargó: sus prendas no se pueden vender antes de llegar, así que moverlo solo cambiaría el nombre. El fin de cada corte sí se elige al cerrarlo. El inicio y las tallas quedan fijos con el primer cierre guardado, para que ningún resultado cerrado cambie después. El inicio puede ir hasta 90 días atrás.
+
+**Técnica** (`20261219150000_corte_tallas_evalia.sql`):
+
+- Se niega a correr si ya existe un cierre de corte o de mes.
+- `finance_settings.evalia_sizes` (por defecto `{M}`); `finance_cut_closures.end_date`; `finance_day_closes.others_cents`, `others_units` y `others_list_cents`.
+- `cut_flows` filtra los modelos por talla de Evalia; una llegada solo de otras tallas no abre corte.
+- `cut_report_date` devuelve vacío si no hay corte siguiente: esas prendas y ventas van a «En espera de la próxima llegada».
+- `close_evalia_cut(fecha, solicitud, último día)`: cierra con el fin elegido; si es hoy, en ese momento; si no, al terminar ese día. Se quitó el requisito del 90 % y del corte siguiente.
+- Nuevas `set_evalia_cuts_start` y `set_evalia_owned_sizes`, solo propietario, bloqueadas después del primer cierre guardado.
+- `period_result`: parte proporcional de Evalia en pedidos mixtos, ferias con total − otras tallas.
+- `cut_lot_cost`: si la talla no tenía ficha el día de la llegada, usa la ficha vigente al terminar el primer día con ficha (no la primera versión de ese día).
+- Datos: inicio movido al 18-12-2026 (solo si era posterior) y conteos de los cierres del día recalculados.
+
+### 9.1 Verificación
+
+- **Base local** (PostgreSQL 16 con pgTAP): `109_corte_socios` **113/113**, con cierre con fecha, espera, pedido mixto, otras tallas en la feria, bloqueo del inicio y de las tallas, y costo de la primera ficha.
+- **QA Supabase:** migración `corte_tallas_evalia` aplicada. Huella de las 14 funciones nuevas o cambiadas, columnas y restricciones igual a la base local hecha con el archivo. 84 funciones `security definer`, ninguna ejecutable por `anon`, todas con `search_path` vacío. Inicio 18-12-2026, tallas `{M}`, ningún modelo de otra talla en los cortes y 0 prendas sin asignar.
+- **Pruebas Node:** 348/348. **Compilación** de Next sin errores.
+- **Navegador**, simulador con datos sintéticos, a 360, 768 y 1280 px: Cortes, detalle, Cerrar corte, Inicio de los cortes, Tallas de Evalia, tarjeta de espera, Cierre del día y Mes y socios. Sin desbordes, sin errores de consola y sin botones menores a 44 px.

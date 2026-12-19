@@ -2,7 +2,7 @@
 // Piezas compartidas de Finanzas (costos, cortes y mes): margen con la meta, indicadores y avance de venta.
 // La barra usa la serie ciruela; el ámbar solo acompaña a la etiqueta «Bajo la meta». El texto nunca usa el color.
 import {COST_TARGET_MARGIN} from '../lib/cost-sheet.js';
-import {CUT_CLOSE_PERCENT} from '../lib/finance-period.js';
+import {CUT_READY_PERCENT} from '../lib/finance-period.js';
 import {formatBs} from '../lib/domain.js';
 
 export const META=COST_TARGET_MARGIN;
@@ -21,11 +21,11 @@ export function MarginStatus({margin,empty='Sin ficha'}){
  if(margin===null||margin===undefined)return <span className="ev-fin-badge is-none">{empty}</span>;
  return margin<META?<span className="ev-fin-badge is-low">▼ Bajo la meta</span>:<span className="ev-fin-badge is-ok">✓ En la meta</span>;
 }
-// Avance de venta de un corte, con la marca del 90 % desde el que se puede cerrar.
+// Avance de venta de un corte, con la marca del 90 % («Listo para cerrar», solo aviso).
 export function SoldProgress({percent,sold,total}){
  const width=Math.max(0,Math.min(100,Number(percent)||0));
- return <div className="ev-fin-prog" role="img" aria-label={sold+' de '+total+' vendidas, '+Math.floor(width)+' %. Se puede cerrar desde '+CUT_CLOSE_PERCENT+' %'}>
-  <i style={{width:width+'%'}}/><s style={{left:CUT_CLOSE_PERCENT+'%'}}/>
+ return <div className="ev-fin-prog" role="img" aria-label={sold+' de '+total+' vendidas, '+Math.floor(width)+' %. Aviso de listo para cerrar en '+CUT_READY_PERCENT+' %'}>
+  <i style={{width:width+'%'}}/><s style={{left:CUT_READY_PERCENT+'%'}}/>
  </div>;
 }
 // Indicadores: [[etiqueta, valor, nota opcional]].

@@ -127,7 +127,7 @@
 .ev-fin-exp-list li>b{font-variant-numeric:tabular-nums;white-space:nowrap}
 .ev-fin-exp-list li.is-void>span b,.ev-fin-exp-list li.is-void>b{text-decoration:line-through;color:var(--muted)}
 .ev-fin-exp-list .ev-section-link{min-height:44px}
-.ev-fin-count-link{align-self:flex-start;min-height:44px;padding:0;text-align:left}
+.ev-fin-count-link,.ev-fin-link{align-self:flex-start;min-height:44px;padding:0;text-align:left}
 .ev-fin-pays{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .ev-fin-pay{display:grid;gap:8px;align-content:start;border:1px solid var(--border);border-radius:12px;padding:12px;min-width:0}
 .ev-fin-pay h3{margin:0;font-size:15px;overflow-wrap:anywhere}

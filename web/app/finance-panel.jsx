@@ -26,7 +26,7 @@ const NEW_SHEET_ITEMS=[{name:'Costura',amount:'',per:'prenda'},{name:'Brillo',am
 const TABS=[
  ['costs','Costos por talla','Una ficha por talla: vale para todos los modelos de esa talla.'],
  ['fabric','Precio de la tela','El precio por metro útil descuenta lo que se pierde de cada rollo.'],
- ['cuts','Cortes','Cada llegada de mercadería es un corte: cuánto se vendió, a qué costo y cuánto dejó.'],
+ ['cuts','Cortes','Cada llegada de las tallas de Evalia es un corte: cuánto se vendió, a qué costo y cuánto dejó.'],
  ['expenses','Gastos','Lo que gasta el negocio fuera de la producción: se resta de la utilidad del mes.'],
  ['month','Mes y socios','Lo cobrado en el mes menos costos y gastos, y lo que toca a cada socio.'],
 ];

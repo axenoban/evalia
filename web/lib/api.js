@@ -392,10 +392,14 @@ async function financeRpc(name,args,action){
  return data;
 }
 export const loadCuts=()=>financeRpc('get_evalia_cuts',{},'No se pudieron consultar los cortes.');
-export const closeCut=(cutDate,requestId)=>financeRpc('close_evalia_cut',{p_cut_date:cutDate,p_request_id:requestId},'No se pudo cerrar el corte.');
+export const closeCut=(cutDate,requestId,endDate=null)=>financeRpc('close_evalia_cut',
+ {p_cut_date:cutDate,p_request_id:requestId,...(endDate?{p_end_date:endDate}:{})},'No se pudo cerrar el corte.');
+// Ajuste de cortes (19-12-2026): inicio de los cortes y tallas de Evalia (propietario, mientras no haya cierres).
+export const setCutsStart=startDate=>financeRpc('set_evalia_cuts_start',{p_start:startDate},'No se pudo cambiar el inicio de los cortes.');
+export const setOwnedSizes=sizes=>financeRpc('set_evalia_owned_sizes',{p_sizes:sizes},'No se pudieron guardar las tallas de Evalia.');
 export const loadDayClose=()=>financeRpc('get_evalia_day_close',{},'No se pudo consultar el cierre del día.');
-export const saveDayClose=({fairDate,totalCents,qrCents,requestId})=>financeRpc('save_evalia_day_close',
- {p_fair_date:fairDate,p_total_cents:totalCents,p_qr_cents:qrCents,p_request_id:requestId},'No se pudo guardar el cierre del día.');
+export const saveDayClose=({fairDate,totalCents,qrCents,othersCents=0,requestId})=>financeRpc('save_evalia_day_close',
+ {p_fair_date:fairDate,p_total_cents:totalCents,p_qr_cents:qrCents,p_others_cents:othersCents,p_request_id:requestId},'No se pudo guardar el cierre del día.');
 export const listExpenses=(periodStart=null)=>financeRpc('list_evalia_expenses',periodStart?{p_period_start:periodStart}:{},'No se pudieron consultar los gastos.');
 export const recordExpense=(entry,requestId)=>financeRpc('record_evalia_expense',{p_entry:entry,p_request_id:requestId},'No se pudo guardar el gasto.');
 export const voidExpense=(id,reason)=>financeRpc('void_evalia_expense',{p_id:id,p_reason:reason},'No se pudo anular el gasto.');

@@ -3,7 +3,9 @@
 // Gastos: quien tenga «Registrar gastos» anota; los totales, anular y el mes son del propietario. El mes usa lo COBRADO
 // (pedidos según sus pagos aprobados; ferias según el cierre del día) menos los gastos de Evalia. Socios: 40 % de la
 // utilidad neta (50 % con la reserva completa), mitad cada uno; cada socio paga 25 % de los gastos compartidos. El
-// SERVIDOR calcula y guarda el cierre; aquí solo se muestra la vista previa con lib/finance-period.js.
+// SERVIDOR calcula y guarda el cierre; aquí solo se muestra la vista previa con lib/finance-period.js. Ajuste del mismo
+// día: solo cuentan las tallas de Evalia (pedidos mixtos, su parte y la misma proporción de lo cobrado; ferias, el
+// cobrado menos lo de otras tallas).
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {closePeriod,listExpenses,loadPeriodResult,recordExpense,setPartnerNames,voidExpense} from '../lib/api.js';
 import {PAYOUT_PERCENT_HIGH,addDays,boliviaDayOf,closePreview,dayLabel,financeError,parseMoney,payoutPlan,periodLabel,sharedSplit} from '../lib/finance-period.js';
@@ -186,8 +188,9 @@ function MonthBody({data,onExpenses,onClosed,onNames}){
   finally{setBusy(false);}
  }
  const fair=data.fair,orders=data.orders,ex=data.expenses;
+ const sizes=Array.isArray(data.sizes)&&data.sizes.length?data.sizes.join(', '):null;
  return <>
-  <div className="ev-fin-toolbar"><p className="small-note">Periodo <b>{periodLabel(data.period.start,data.period.end)}</b>{closed?' · cerrado el '+dayLabel(boliviaDayOf(data.closed_at),{year:true}):ended?' · terminó: ya se puede cerrar':' · se cierra desde el '+dayLabel(openFrom,{year:true})}.</p></div>
+  <div className="ev-fin-toolbar"><p className="small-note">Periodo <b>{periodLabel(data.period.start,data.period.end)}</b>{closed?' · cerrado el '+dayLabel(boliviaDayOf(data.closed_at),{year:true}):ended?' · terminó: ya se puede cerrar':' · se cierra desde el '+dayLabel(openFrom,{year:true})}.{sizes?' Cuenta solo las tallas de Evalia: '+sizes+'.':''}</p></div>
   <div className="ev-fin-sheet-grid">
    <div className="ev-fin-stack">
     <section className="surface pad ev-fin-card" aria-labelledby="ev-month-result">
@@ -195,7 +198,9 @@ function MonthBody({data,onExpenses,onClosed,onNames}){
      <div className="ev-fin-lines ev-fin-formula">
       <div><span>Pedidos cobrados ({orders.count})</span><b>{money(orders.revenue_cents)}</b></div>
       {Number(orders.pending_cents)>0&&<p className="small-note">Aún por cobrar: {money(orders.pending_cents)} de {orders.pending_orders} {orders.pending_orders===1?'pedido':'pedidos'}. Entran el mes en que se cobren.</p>}
-      <div><span>Ferias cobradas ({fair.closes} {fair.closes===1?'cierre del día':'cierres del día'})</span><b>{money(fair.cash_cents)}</b></div>
+      {Number(orders.mixed_orders)>0&&<p className="small-note">{orders.mixed_orders} {Number(orders.mixed_orders)===1?'pedido tiene':'pedidos tienen'} también otras tallas: cuenta solo la parte de Evalia y la misma proporción de lo cobrado.</p>}
+      <div><span>Ferias cobradas para Evalia ({fair.closes} {fair.closes===1?'cierre del día':'cierres del día'})</span><b>{money(fair.cash_cents)}</b></div>
+      {Number(fair.others_cents)>0&&<p className="small-note">Total cobrado {money(fair.total_cents)} − otras tallas {money(fair.others_cents)}.</p>}
       {Number(fair.units)>0&&<p className="small-note">{fair.units} prendas a precio de lista {money(fair.list_cents)} · diferencia {money(Number(fair.cash_cents)-Number(fair.list_cents))} (descuentos o conteo).</p>}
       {Number(fair.open_units)>0&&<><div><span>Ventas de feria sin cierre del día ({fair.open_units} prendas, a precio de lista)</span><b>{money(fair.open_list_cents)}</b></div>
        <p className="small-note">Falta anotar el dinero cobrado en «Cierre del día»; mientras tanto se cuentan a precio de lista.</p></>}
@@ -254,6 +259,7 @@ function MonthBody({data,onExpenses,onClosed,onNames}){
     <section className="surface pad ev-fin-card" aria-labelledby="ev-month-rules">
      <h2 id="ev-month-rules">Reglas</h2>
      <ul className="ev-fin-rules">
+      <li>Cuenta solo las <b>tallas de Evalia</b>{sizes?' ('+sizes+')':''}; las otras tallas no entran en el resultado.</li>
       <li>Se paga <b>una vez al mes</b>, en partes iguales para los dos socios.</li>
       <li>Cuenta solo lo <b>cobrado</b>: un pedido entregado sin pagar entra el mes en que se cobra; la feria, con el cierre del día.</li>
       <li>Si el mes da <b>pérdida, no hay reparto</b>; la pérdida se descuenta antes del siguiente.</li>
