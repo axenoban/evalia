@@ -1,8 +1,8 @@
 # Finanzas · Corte y socios (19-12-2026)
 
-Estado: **aprobado para producción.** El propietario aprobó las reglas («Apruebo las reglas, prepara las maquetas de Corte y socios»), luego las maquetas, y pidió publicar directamente («Apruebo. Integramos a producción directamente»). La sección 7 registra la verificación.
+Estado: **en producción desde el 19-12-2026.** El propietario aprobó las reglas («Apruebo las reglas, prepara las maquetas de Corte y socios»), luego las maquetas, y pidió publicar directamente («Apruebo. Integramos a producción directamente»). La sección 7 registra la verificación.
 
-Rama: `claude/epic-cerf-0tu9dr`. Continúa el documento [79](79_FINANZAS_ACCESOS_COSTOS_DIC_2026.md): reemplaza las pestañas deshabilitadas «Caja» y «Reparto a socios».
+Rama: `claude/epic-cerf-0tu9dr`, PR [axenoban/evalia#54](https://github.com/axenoban/evalia/pull/54). Publicado `4afdb9e` en `dev/evalia-core` y `main` por avance rápido desde `cc5dab2`. Continúa el documento [79](79_FINANZAS_ACCESOS_COSTOS_DIC_2026.md): reemplaza las pestañas deshabilitadas «Caja» y «Reparto a socios».
 
 > **Cifras:** todas las de este documento, de las pruebas y del simulador son **sintéticas**. Las cifras reales del propietario no se guardan en este repositorio público. Se cargan en la aplicación.
 
@@ -131,11 +131,38 @@ El servidor aplica las mismas reglas. Las 5 tablas nuevas tienen RLS sin políti
 - **Navegador**, simulador local con datos sintéticos, a 360, 768 y 1280 px:
   - Pantallas: Cortes, detalle de corte, Gastos, Registrar gasto, Mes y socios, Cierre del día.
   - Sin desbordes horizontales, sin errores de consola y sin botones menores a 44 px.
-- **CI** y **producción:** se completan al publicar.
+- **CI** en `4afdb9e`: postgres (pgTAP, con 090 y 109), node, next, Compilar Next.js, Tests de dominio y dashboard y Vercel Preview Comments en verde.
+
+### 7.1 Producción (19-12-2026)
+
+**Supabase:**
+
+- Respaldo `evalia_respaldo_20261219_v21`:
+  - 40 tablas y 3.159 filas;
+  - 142 objetos de almacenamiento;
+  - 101 definiciones de funciones y 55 políticas anteriores.
+- Ensayo con deshacer, con el texto exacto de la migración:
+  - huella de estructura (columnas, restricciones, índices, permisos y las 24 funciones) igual a QA;
+  - los cortes cuadran con el stock y no hay ventas sin asignar; lectura de cortes en unos 60 ms;
+  - comprobado que no quedó nada del ensayo.
+- Migración aplicada: `corte_y_socios`, texto exacto del archivo del repositorio.
+- Comprobaciones:
+  - huella igual a QA y al ensayo;
+  - 82 funciones `security definer`, ninguna ejecutable por `anon`, todas con `search_path` vacío;
+  - las 10 nuevas solo para `authenticated`; las funciones internas no están expuestas;
+  - inicio de cortes 19-12-2026 y nombres «Socio 1» y «Socio 2»;
+  - conteos de las 40 tablas anteriores sin cambios; 0 accesos personalizados.
+- Avisos de seguridad: los mismos de antes. Las 5 tablas nuevas tienen RLS sin políticas a propósito.
+
+**Web:**
+
+- `4afdb9e` publicado en `main` y `dev/evalia-core` por avance rápido.
+- Vercel `dpl_5WDTLpHVuEzdVJXpcrxhAXNniMsh`: READY.
+- El dominio responde 200 y sirve los estilos nuevos. Sin errores en ejecución.
 
 ## 8. Pendiente del propietario
 
 - Revisar los accesos: la clave nueva «Registrar gastos» solo la tiene el propietario.
 - Registrar hoy el conteo y el «Cierre del día».
-- Cargar las fichas de las tallas sin costo: sin ficha, el mes no se puede cerrar.
+- Cargar las fichas de las tallas sin costo (la pestaña «Cortes» las lista): sin ficha, el mes no se puede cerrar.
 - Preguntas abiertas del doc 79, sección 7.
