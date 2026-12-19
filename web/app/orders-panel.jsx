@@ -5,7 +5,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {paymentAmountOptions} from '../lib/product-data.js';
 import {ListPager,RecordListControls,useServerOrderList} from './record-list-controls.jsx';
 import {useConfirmation} from './confirmation-dialog.jsx';
-import {formatAvailableDozens} from '../lib/dashboard-presentation.js';
+import {formatAvailableDozens,prioritizeModels,recentLabel} from '../lib/dashboard-presentation.js';
 import {deliveryLabel,validateDelivery} from '../lib/delivery.js';
 import {canAddModelToOrder,initialModelPortion} from '../lib/order-selection.js';
 import {matchesSearch} from '../lib/search-text.js';
@@ -204,8 +204,14 @@ function OrderEditPanel({order,data,busy,onSave,onCancel}){
   return [m.id,{...s,available:Number(s.available??0)+Number(original.get(m.id)?.quantity??0)}];
  }));
  const selected=models.filter(m=>Object.hasOwn(portions,m.id));
- const available=models.filter(m=>!Object.hasOwn(portions,m.id)&&
-  matchesSearch(m.name+' '+m.size_label,search));
+ // Para agregar (decisión del propietario, 19-12-2026): primero los modelos nuevos o con stock nuevo (3 días), luego
+ // el resto; solo se listan los que tienen el mínimo libre para agregarse. Los agotados no se muestran aunque sean
+ // nuevos. Los modelos que ya están en el pedido se siguen viendo abajo aunque se hayan agotado.
+ const now=Date.now();
+ const available=prioritizeModels(models,now,data.stock)
+  .filter(m=>!Object.hasOwn(portions,m.id)&&matchesSearch(m.name+' '+m.size_label,search))
+  .map(m=>({model:m,count:data.colors.filter(c=>m.colorIds?.includes(c.id)&&c.is_active).length}))
+  .filter(({model:m,count})=>canAddModelToOrder(data.stock[m.id],count));
  const preview=selected.reduce((sum,m)=>{
   const s=portions[m.id];
   if(!/^(0|[1-9]\d*)$/.test(String(s.dozens)))return sum;
@@ -231,20 +237,21 @@ function OrderEditPanel({order,data,busy,onSave,onCancel}){
   <label className="search ev-order-edit-search"><span aria-hidden="true">⌕</span>
    <input type="search" placeholder="Buscar modelo para agregar" aria-label="Buscar modelos para editar pedido"
     value={search} onChange={e=>setSearch(e.target.value)}/></label>
-  {available.length>0&&<div className="ev-order-edit-add-list" aria-label="Agregar modelos">
-   {available.map(m=>{
-    const count=data.colors.filter(c=>m.colorIds?.includes(c.id)&&c.is_active).length;
-    const allowed=canAddModelToOrder(data.stock[m.id],count);
+  {available.length>0?<div className="ev-order-edit-add-list" aria-label="Agregar modelos con stock">
+   {available.map(({model:m,count})=>{
+    const badge=recentLabel(m,now,data.stock[m.id]);
     return <button type="button" key={m.id} className="ev-order-edit-add"
-     disabled={busy||!allowed} onClick={()=>{
+     disabled={busy} onClick={()=>{
       try{change(m.id,initialModelPortion(data.stock[m.id],count));}
       catch(e){setError(e.message);}
      }}>
-     <ProductImage model={m}/><span><strong>{m.name}</strong><small>Talla {m.size_label} · {formatAvailableDozens(data.stock[m.id]?.available??0)} libres</small></span>
+     <ProductImage model={m}/><span><strong>{m.name}</strong>
+      {badge&&<span className={'ev-recent-model'+(badge==='Stock nuevo'?' ev-restocked-model':'')}>{badge}</span>}
+      <small>Talla {m.size_label} · {formatAvailableDozens(data.stock[m.id]?.available??0)} libres</small></span>
      <b aria-hidden="true">＋</b>
     </button>;
    })}
-  </div>}
+  </div>:<p className="form-hint">{search.trim()?'Ningún modelo con stock coincide con la búsqueda.':'No hay otros modelos con stock para agregar.'}</p>}
   <div className="ev-order-edit-selected">
    {selected.map(m=><PortionEditor key={m.id} model={m} colors={data.colors}
     stock={effectiveStock[m.id]} selection={portions[m.id]} busy={busy}

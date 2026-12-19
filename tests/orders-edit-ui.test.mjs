@@ -64,3 +64,17 @@ test('la impresión no se altera y el pedido histórico sigue visible',()=>{
  assert.match(orders,/<OrderQuickActions/);
  assert.match(orders,/<OrderLinkPanel/);
 });
+test('editar pedido: para agregar, primero lo nuevo o con stock nuevo y nunca los modelos sin stock',()=>{
+ // Decisión del propietario (19-12-2026): mismo orden que «Nuevo pedido»; los agotados no se listan aunque sean nuevos.
+ assert.match(editor,/prioritizeModels\(models,now,data\.stock\)/);
+ assert.match(editor,/\.filter\(\(\{model:m,count\}\)=>canAddModelToOrder\(data\.stock\[m\.id\],count\)\)/);
+ assert.ok(editor.indexOf('prioritizeModels(')<editor.indexOf('canAddModelToOrder('),'ordenar y luego quitar los que no se pueden agregar');
+ assert.doesNotMatch(editor,/disabled=\{busy\|\|!allowed\}/,'ya no se muestran modelos desactivados por falta de stock');
+ assert.match(editor,/recentLabel\(m,now,data\.stock\[m\.id\]\)/);
+ assert.match(editor,/'No hay otros modelos con stock para agregar\.'/);
+ assert.match(editor,/'Ningún modelo con stock coincide con la búsqueda\.'/);
+ // Los modelos que ya están en el pedido se siguen editando aunque se hayan agotado.
+ assert.match(editor,/const selected=models\.filter\(m=>Object\.hasOwn\(portions,m\.id\)\)/);
+ assert.match(editor,/selected\.map\(m=><PortionEditor/);
+ assert.match(style,/\.ev-order-edit-add \.ev-recent-model\{/);
+});

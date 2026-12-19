@@ -282,3 +282,24 @@ Con D1, la vendedora **sin elegir medio** usa `report_evalia_payment`, permitido
 - Sin errores de ejecución en producción. Vercel registró «Invalid API key» en `/catalogo`, pero solo en la vista previa: es la clave de servidor de marcador inválido que la vista previa usa a propósito (docs/63 y docs/70). No es de producción ni de este cambio.
 - Pendiente de la validación humana con datos reales: cobrar con y sin medio, imprimir comprobante y etiqueta, y desactivar un enlace para editar.
 - Sigue abierto el hallazgo previo de la sección 11 (vendedora que elige un medio de pago), para decisión del propietario.
+
+## 13. Editar pedido: modelos con stock primero (19-12-2026)
+
+Pedido del propietario: «En editar pedidos, aquellos que recibieron nuevo stock, y todos los que tienen stock, debería estar de primero, y no debería visualizarse los que no tienen stock por más que sean nuevos».
+
+Cambio, solo en la lista para **agregar** modelos dentro de «Editar modelos y cantidades» (`OrderEditPanel`):
+
+- **Orden:** el mismo de «Nuevo pedido» (`prioritizeModels`). Primero los modelos nuevos o con stock nuevo de los últimos 3 días, del más reciente al más antiguo; luego el resto.
+- **Etiqueta** «Stock nuevo» o «Nuevo» en cada modelo reciente, igual que en «Nuevo pedido».
+- **Sin modelos agotados:** solo se listan los que tienen el mínimo libre para agregarse (`canAddModelToOrder`: una docena, o 6 prendas de colores distintos). Antes se mostraban desactivados. Un modelo nuevo sin stock ya no aparece, y tampoco uno con menos del mínimo.
+- **Sin coincidencias:** «Ningún modelo con stock coincide con la búsqueda.» Si no queda ninguno: «No hay otros modelos con stock para agregar.»
+- **No cambia:** los modelos que ya están en el pedido se siguen viendo y editando aunque se hayan agotado. La validación de stock al guardar y la confirmación crítica siguen igual. Sin cambios de base de datos.
+
+Verificación con datos ficticios, a 360 y 768 px:
+
+- la lista empieza por «Stock nuevo», sigue con «Nuevo» y luego el resto;
+- un modelo nuevo dejado en 0 y otro con 3 prendas no aparecen;
+- los modelos del pedido siguen abajo;
+- sin errores de página.
+
+Pruebas: `npm run check` 323 de 323 (una nueva en `tests/orders-edit-ui.test.mjs`), `next build` y Excel correctos.

@@ -329,3 +329,5 @@
 .ev-next-step-note .ev-payment-method{margin:10px 0 4px}
 .ev-next-step-note summary{min-height:44px}
 @media(max-width:620px){.ev-edit-blocked>.button{flex:1 1 100%}}
+/* Editar pedido (19-12-2026): etiqueta «Nuevo» / «Stock nuevo» en la lista para agregar modelos. */
+.ev-order-edit-add .ev-recent-model{margin:3px 0 0;padding:2px 6px}
