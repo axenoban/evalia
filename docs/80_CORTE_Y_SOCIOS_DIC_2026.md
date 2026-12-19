@@ -118,7 +118,7 @@ El servidor aplica las mismas reglas. Las 5 tablas nuevas tienen RLS sin políti
 |---|---|
 | `supabase/migrations/20261219130000_corte_y_socios.sql` | clave `gastos`, tablas, motor de cortes, resultado del mes y funciones |
 | `supabase/migrations/20261219150000_corte_tallas_evalia.sql` | ajuste: tallas de Evalia, inicio 18-12-2026, cierre con fecha, espera de la próxima llegada, parte de otras tallas en la feria |
-| `supabase/tests/109_corte_socios.sql` | 113 pruebas con datos sintéticos: cortes, cierre con fecha, espera, cierre del día, gastos, mes, socios, tallas, inicio y accesos |
+| `supabase/tests/109_corte_socios.sql` | 116 pruebas con datos sintéticos: cortes, cierre con fecha, espera, venta antes de cargar el stock, cierre del día, gastos, mes, socios, tallas, inicio y accesos |
 | `supabase/tests/090_e1_rpc_permissions.sql` | +12 funciones en el inventario (326 pruebas, 84 `security definer`) |
 | `web/lib/finance-period.js`, `web/lib/api.js`, `web/lib/access.js` | reglas en el navegador, llamadas y clave `gastos` |
 | `web/app/finance-cuts.jsx`, `web/app/finance-month.jsx`, `web/app/finance-parts.jsx`, `web/app/finance-panel.jsx` | Finanzas |
@@ -199,11 +199,12 @@ El servidor aplica las mismas reglas. Las 5 tablas nuevas tienen RLS sin políti
 - Nuevas `set_evalia_cuts_start` y `set_evalia_owned_sizes`, solo propietario, bloqueadas después del primer cierre guardado.
 - `period_result`: parte proporcional de Evalia en pedidos mixtos, ferias con total − otras tallas.
 - `cut_lot_cost`: si la talla no tenía ficha el día de la llegada, usa la ficha vigente al terminar el primer día con ficha (no la primera versión de ese día).
+- **Venta antes de cargar el stock:** un pedido confirmado (o una venta del conteo) cuando el modelo todavía no tenía stock registrado queda pendiente y sale de la próxima llegada o corrección que sube de ese modelo. Solo lo que nunca tuvo stock queda «sin asignar». Se detectó en el ensayo de producción: con el inicio en el 18-12-2026, un modelo tenía pedidos confirmados minutos antes de cargar su llegada.
 - Datos: inicio movido al 18-12-2026 (solo si era posterior) y conteos de los cierres del día recalculados.
 
 ### 9.1 Verificación
 
-- **Base local** (PostgreSQL 16 con pgTAP): `109_corte_socios` **113/113**, con cierre con fecha, espera, pedido mixto, otras tallas en la feria, bloqueo del inicio y de las tallas, y costo de la primera ficha.
-- **QA Supabase:** migración `corte_tallas_evalia` aplicada. Huella de las 14 funciones nuevas o cambiadas, columnas y restricciones igual a la base local hecha con el archivo. 84 funciones `security definer`, ninguna ejecutable por `anon`, todas con `search_path` vacío. Inicio 18-12-2026, tallas `{M}`, ningún modelo de otra talla en los cortes y 0 prendas sin asignar.
+- **Base local** (PostgreSQL 16 con pgTAP): `109_corte_socios` **116/116**, con cierre con fecha, espera, pedido mixto, otras tallas en la feria, bloqueo del inicio y de las tallas, costo de la primera ficha y venta antes de cargar el stock.
+- **QA Supabase:** migración `corte_tallas_evalia` aplicada, y luego `corte_tallas_evalia_ventas_pendientes` con la versión final de `cut_flows`. Huella de las 14 funciones nuevas o cambiadas, columnas y restricciones igual a la base local hecha con el archivo. 84 funciones `security definer`, ninguna ejecutable por `anon`, todas con `search_path` vacío. Inicio 18-12-2026, tallas `{M}`, ningún modelo de otra talla en los cortes y 0 prendas sin asignar.
 - **Pruebas Node:** 348/348. **Compilación** de Next sin errores.
 - **Navegador**, simulador con datos sintéticos, a 360, 768 y 1280 px: Cortes, detalle, Cerrar corte, Inicio de los cortes, Tallas de Evalia, tarjeta de espera, Cierre del día y Mes y socios. Sin desbordes, sin errores de consola y sin botones menores a 44 px.

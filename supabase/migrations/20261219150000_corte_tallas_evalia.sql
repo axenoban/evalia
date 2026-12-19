@@ -79,7 +79,9 @@ end $$;
 
 -- Motor de cortes, solo con las tallas de Evalia. Por modelo, en orden de tiempo: llegadas (nuevo lote o se suman al
 -- del mismo día), correcciones (las que suben se suman al lote más nuevo; las que bajan descuentan desde el más nuevo)
--- y ventas (salen del lote más antiguo con prendas). Devuelve filas 'lot' y 'alloc' (cada parte de una venta).
+-- y ventas (salen del lote más antiguo con prendas). Una venta registrada antes de cargar su stock (pedido confirmado y
+-- después «Cargar llegada») queda pendiente y sale de la próxima llegada o corrección que sube de ese modelo; solo lo
+-- que nunca tuvo stock queda sin asignar. Devuelve filas 'lot' y 'alloc' (cada parte de una venta).
 create or replace function evalia_security.cut_flows()
 returns table(row_kind text, lot_no integer, model_id uuid, cut_date date, report_date date, units integer, remaining integer,
  dozen_cost_cents bigint, sale_kind text, order_id uuid, sale_ref uuid, sale_at timestamptz, revenue_cents bigint, cost_cents bigint)
@@ -88,6 +90,7 @@ declare
  v_start date; v_t0 timestamptz; v_sizes text[]; v_cuts date[]; v_closed timestamptz[]; v_lot integer:=0; v_base integer;
  m record; e record; l_cut date[]; l_units integer[]; l_rem integer[]; l_cost bigint[]; n integer;
  v_initial bigint; v_left integer; v_rev_left bigint; v_take integer; v_piece bigint; v_day date; i integer;
+ p_units integer[]; p_rev bigint[]; p_ref uuid[]; p_ord uuid[]; p_at timestamptz[]; np integer; j integer;
 begin
  select s.cuts_start_date,s.evalia_sizes into v_start,v_sizes from public.finance_settings s;
  if v_start is null then return; end if;
@@ -117,6 +120,7 @@ begin
    +coalesce((select sum(ol.quantity) from public.order_lines ol join public.orders o on o.id=ol.order_id
      where ol.model_id=m.id and o.status in ('active','completed') and o.confirmed_at>=v_t0),0);
   l_cut:=array[]::date[]; l_units:=array[]::integer[]; l_rem:=array[]::integer[]; l_cost:=array[]::bigint[]; n:=0;
+  p_units:=array[]::integer[]; p_rev:=array[]::bigint[]; p_ref:=array[]::uuid[]; p_ord:=array[]::uuid[]; p_at:=array[]::timestamptz[]; np:=0;
   v_base:=v_lot;
   if v_initial>0 then
    n:=1; l_cut[1]:=v_start; l_units[1]:=v_initial; l_rem[1]:=v_initial; l_cost[1]:=evalia_security.cut_lot_cost(m.size_label,v_start);
@@ -158,13 +162,9 @@ begin
     while v_left>0 loop
      while i<=n and l_rem[i]<=0 loop i:=i+1; end loop;
      if i>n then
-      -- Venta sin prendas en ningún lote (diferencia de stock): costo de la talla ese día.
-      v_day:=evalia_security.bolivia_day(e.t);
-      row_kind:='alloc'; lot_no:=null; model_id:=m.id; cut_date:=null; report_date:=null; units:=v_left; remaining:=null;
-      dozen_cost_cents:=evalia_security.cut_lot_cost(m.size_label,v_day);
-      sale_kind:=case when e.ord_id is null then 'physical' else 'order' end; order_id:=e.ord_id; sale_ref:=e.ref; sale_at:=e.t;
-      revenue_cents:=v_rev_left; cost_cents:=case when dozen_cost_cents is null then null else round(v_left*dozen_cost_cents/12.0)::bigint end;
-      return next; exit;
+      -- Sin prendas en ningún lote: queda pendiente hasta que suba el stock de este modelo.
+      np:=np+1; p_units[np]:=v_left; p_rev[np]:=v_rev_left; p_ref[np]:=e.ref; p_ord[np]:=e.ord_id; p_at[np]:=e.t;
+      exit;
      end if;
      v_take:=least(v_left,l_rem[i]);
      v_piece:=case when v_take=v_left then v_rev_left else round(e.rev*v_take::numeric/(-e.d))::bigint end;
@@ -176,6 +176,34 @@ begin
      return next;
      l_rem[i]:=l_rem[i]-v_take; v_left:=v_left-v_take; v_rev_left:=v_rev_left-v_piece;
     end loop;
+   end if;
+   -- Subió el stock: las ventas pendientes salen primero de ese lote, en orden.
+   if np>0 and n>0 and (e.k=0 or e.d>0) then
+    j:=1;
+    while j<=np and l_rem[n]>0 loop
+     if p_units[j]>0 then
+      v_take:=least(p_units[j],l_rem[n]);
+      v_piece:=case when v_take=p_units[j] then p_rev[j] else round(p_rev[j]*v_take::numeric/p_units[j])::bigint end;
+      row_kind:='alloc'; lot_no:=v_base+n; model_id:=m.id; cut_date:=l_cut[n];
+      report_date:=evalia_security.cut_report_date(l_cut[n],p_at[j],v_cuts,v_closed); units:=v_take; remaining:=null;
+      dozen_cost_cents:=l_cost[n]; sale_kind:=case when p_ord[j] is null then 'physical' else 'order' end; order_id:=p_ord[j];
+      sale_ref:=p_ref[j]; sale_at:=p_at[j]; revenue_cents:=v_piece;
+      cost_cents:=case when l_cost[n] is null then null else round(v_take*l_cost[n]/12.0)::bigint end;
+      return next;
+      l_rem[n]:=l_rem[n]-v_take; p_units[j]:=p_units[j]-v_take; p_rev[j]:=p_rev[j]-v_piece;
+     end if;
+     j:=j+1;
+    end loop;
+   end if;
+  end loop;
+  -- Ventas que nunca tuvieron stock (diferencia de conteo): sin corte, con el costo de la talla ese día.
+  for j in 1..np loop
+   if p_units[j]>0 then
+    row_kind:='alloc'; lot_no:=null; model_id:=m.id; cut_date:=null; report_date:=null; units:=p_units[j]; remaining:=null;
+    dozen_cost_cents:=evalia_security.cut_lot_cost(m.size_label,evalia_security.bolivia_day(p_at[j]));
+    sale_kind:=case when p_ord[j] is null then 'physical' else 'order' end; order_id:=p_ord[j]; sale_ref:=p_ref[j]; sale_at:=p_at[j];
+    revenue_cents:=p_rev[j]; cost_cents:=case when dozen_cost_cents is null then null else round(p_units[j]*dozen_cost_cents/12.0)::bigint end;
+    return next;
    end if;
   end loop;
   for i in 1..n loop

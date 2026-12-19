@@ -167,6 +167,9 @@ test('ajuste de cortes: solo tallas de Evalia, inicio el 18-12 y cierre cuando d
  assert.match(fix,/check \(others_cents>=0 and others_cents<=total_cents\)/);
  // Sin corte siguiente, lo que queda espera la próxima llegada.
  assert.match(fix,/if i>n then return null; end if;/);
+ // Venta antes de cargar el stock: queda pendiente y sale de la próxima subida de stock de ese modelo.
+ assert.match(fix,/np:=np\+1; p_units\[np\]:=v_left;/);
+ assert.match(fix,/if np>0 and n>0 and \(e\.k=0 or e\.d>0\) then/);
  // Cerrar con fecha de fin: hoy cierra en ese momento; un día anterior, al final de ese día.
  assert.match(fix,/v_at:=case when v_end=v_today then now\(\) else evalia_security\.bolivia_start\(v_end\+1\) end;/);
  // El inicio y las tallas quedan fijos con el primer cierre guardado; solo el propietario los cambia.
