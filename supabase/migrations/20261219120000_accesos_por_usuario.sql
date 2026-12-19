@@ -190,7 +190,8 @@ begin
   ('public.report_evalia_payment(uuid,uuid,numeric,uuid,text)','public.is_evalia_staff()','public.evalia_can(''pedidos'')'),
   ('public.report_evalia_payment_with_method(uuid,numeric,uuid,text,text)','public.is_evalia_admin()','public.evalia_can(''pedidos'')'),
   ('public.set_evalia_order_group_prepared(uuid,text,boolean,bigint)','public.is_evalia_staff()','public.evalia_can(''pedidos'')'),
-  ('public.set_evalia_order_prepared(uuid,boolean,bigint)','public.is_evalia_admin()','public.evalia_can(''pedidos'')'),
+  -- La marca del pedido completo sigue siendo de Administrador y propietario (el vendedor marca por talla).
+  ('public.set_evalia_order_prepared(uuid,boolean,bigint)','public.is_evalia_admin()','(public.is_evalia_admin() and public.evalia_can(''pedidos''))'),
   -- Nuevo pedido y alta de clientes
   ('public.create_evalia_order(uuid,jsonb,uuid)','public.is_evalia_staff()','public.evalia_can(''nuevo'')'),
   ('public.create_evalia_order_delivery(uuid,jsonb,uuid,text,text)','public.is_evalia_staff()','public.evalia_can(''nuevo'')'),

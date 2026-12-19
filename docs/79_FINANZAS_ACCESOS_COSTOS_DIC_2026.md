@@ -77,7 +77,7 @@ Apagar una sección apaga también las acciones que dependen de ella.
 | `editarprod` | crear, editar, archivar y reactivar modelos, colores, fotos, faltantes; lectura de eventos y revisiones del catálogo |
 | `conteo` | **solo** «Registrar disponibles» (`set_available`) en `adjust_model_inventory` y en el lote; lectura del inventario |
 | `pagos` | resumen del día |
-| `pedidos` | informar pagos (con o sin medio) y marcar preparación |
+| `pedidos` | informar pagos (con o sin medio) y marcar preparación por talla; la marca del pedido completo sigue siendo solo de Administrador y propietario |
 | `nuevo` | crear pedidos; crear clientes (también con `clientes`) |
 | `stats` | estadísticas y exportación (antes solo el propietario) |
 | `vercostos` | costo y ganancia dentro de Estadísticas, y el resumen de costos |
