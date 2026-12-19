@@ -1,6 +1,6 @@
 # UX-3 · Dónde conviene la hoja de filtros (19-12-2026)
 
-Estado: **U1 a U6 aprobados por el propietario el 19-12-2026 («Apruebo los u1 al u6 para vista previa») e implementados en la vista previa.** No están en producción. La implementación y su verificación están en la sección 10.
+Estado: **U1 a U6 aprobados por el propietario el 19-12-2026 («Apruebo los u1 al u6 para vista previa») y publicados en producción el mismo día («Apruebo, súbelo a producción»).** La implementación, su verificación y el resultado en producción están en la sección 10.
 
 Rama de trabajo: `claude/epic-cerf-0tu9dr`. Base: `4ceb767`, igual en `dev/evalia-core` y `main`.
 
@@ -293,4 +293,11 @@ Código real contra el servidor simulado, a 360, 768 y 1280 px: **39 de 39 compr
 | Tarjeta con «Ajustar stock» abierto, 1280 px | 786 px | 332 px (sin cambio) |
 | Lista de Cargar llegada, 360 px | 468 px visibles de 1730 | lista completa en la página |
 
-**Pendiente:** revisión en un teléfono real con el teclado abierto (en la vista previa).
+**Pendiente:** revisión en un teléfono real con el teclado abierto.
+
+### Resultado en producción (19-12-2026)
+
+- PR #52 con CI en verde (node, next, postgres, compilación y pruebas de dominio) → `5fc30ce` en `main` y `dev/evalia-core` (fast-forward). GitHub marca el PR como fusionado.
+- Vercel `dpl_5YoDuo7GAMyHAh8fisuWjSopQpFd` (producción) en READY. Despliegue anterior para volver atrás si hiciera falta: `dpl_ALwDkCb6Y3w7TvrZFP89NbDtL5qL` (`4ceb767`).
+- El código servido trae «Agregar modelo», «Quitar agregados», «Guardar ajuste», «Descartar cambios», «Guardar conteo» y los pies fijos, y apunta solo a la base de producción.
+- Sin errores de ejecución en la última hora. Sin cambios en la base de datos.
