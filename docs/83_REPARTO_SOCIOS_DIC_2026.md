@@ -95,4 +95,41 @@ Migración `20261220120000_reparto_socios.sql`:
 - Node `tests/corte-socios.test.mjs`: la vista previa coincide con el servidor y la migración tiene la forma esperada.
 - Compilación Next y revisión a 360, 768 y 1280 px con datos sintéticos.
 
-**Para revertir:** volver a aplicar `partner_plan` de `20261219230000`, `settle_payroll` y `record_evalia_salary` de `20261219220000`, y eliminar `reserve_goal`. Los cierres guardados conservan su copia del cálculo con el que se cerraron.
+**Para revertir:** volver a aplicar `partner_plan` de `20261219230000`, `settle_payroll` y `record_evalia_salary` de `20261219220000`, y eliminar `reserve_goal`. Los cierres guardados conservan su copia del cálculo con el que se cerraron. Las definiciones anteriores también están en el respaldo `evalia_respaldo_20261220_v27` (tabla `funciones_anteriores`).
+
+### 8.1 QA y CI
+
+- QA (`evalia-qa`): migración `reparto_socios` aplicada. Antes de aplicarla, las funciones de Finanzas eran idénticas en QA y producción.
+- PR #60 hacia `dev/evalia-core`, CI en verde en `8d891e4`: postgres (pgTAP), node, next, Compilar Next.js, Tests de dominio y dashboard y Vercel Preview Comments.
+
+## 9. Producción (20-12-2026)
+
+Aprobado por el propietario: «Si. Sube a producción».
+
+**Supabase:**
+
+- Respaldo `evalia_respaldo_20261220_v27`:
+  - 56 tablas y 3.336 filas;
+  - 142 objetos de almacenamiento;
+  - 133 definiciones de funciones y 55 políticas anteriores;
+  - historial de 48 migraciones.
+- Ensayo con deshacer, con el texto exacto de la migración: el reparto calculado coincidió con el cálculo hecho a mano, y se comprobó que no quedó nada del ensayo.
+- Migración aplicada: `reparto_socios`, texto exacto del archivo del repositorio (48 → 49 migraciones).
+- Comprobaciones:
+  - huella de las 8 funciones de Finanzas igual a QA;
+  - 86 funciones `security definer`, ninguna ejecutable por `anon`;
+  - `reserve_goal` y `settle_payroll` no son ejecutables por `authenticated`; `record_evalia_salary` solo por `authenticated`;
+  - 0 cierres del mes y 0 anticipos guardados: el cambio no recalcula nada ya cerrado.
+- Avisos de seguridad: los mismos de antes (tablas de respaldo con RLS sin políticas, funciones del panel para `authenticated` y protección de contraseñas filtradas).
+
+**Web:**
+
+- `8d891e4` publicado en `dev/evalia-core` y `main` por avance rápido; PR #60 queda como fusionado.
+- Vercel `dpl_88DSWyqzAaC1WN2cfArrupvG4kWy`: READY.
+- El dominio responde 200, el código publicado tiene los textos nuevos y ya no tiene los del sueldo anterior. Sin errores en ejecución.
+
+## 10. Pendiente del propietario
+
+- Guardar el «Cierre del día» de la feria (cubre desde el inicio del corte). Hasta guardarlo, el margen de esas prendas no entra en el reparto.
+- Revisar en Finanzas → Mes y socios la cascada y el detalle de «Qué cuenta en la meta».
+- Los pagos registrados antes del inicio del corte no entran en este mes.
