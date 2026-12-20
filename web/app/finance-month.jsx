@@ -8,7 +8,7 @@
 
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {recordSalary,closePeriod,listExpenses,loadPeriodResult,recordExpense,setPartnerNames,voidExpense} from '../lib/api.js';
-import {PAYOUT_PERCENT_HIGH,addDays,boliviaDayOf,closePreview,dayLabel,financeError,parseMoney,salaryPreview,periodLabel,sharedSplit} from '../lib/finance-period.js';
+import {PAYOUT_PERCENT_HIGH,addDays,boliviaDayOf,closePreview,dayLabel,financeError,parseMoney,periodLabel,settlePreview,sharedSplit} from '../lib/finance-period.js';
 import {useConfirmation} from './confirmation-dialog.jsx';
 import {Kpis,money,pct} from './finance-parts.jsx';
 import {SheetDialog} from './sheet-dialog.jsx';
@@ -190,47 +190,39 @@ function SalarySheet({item,start,onClose,onSaved}){
   setBusy(true);
   try{
    await recordSalary(correct?{void_reason:draft.reason.trim()}:{start,partner:item.partner,amount_cents:Number(amount),cash_cents:Number(cash),reserve_cents:Number(reserve)},request.current);
-   await onSaved(correct?'Anticipo anulado.':'Pago registrado y descontado del sueldo.');
+   await onSaved(correct?'Anticipo anulado.':'Anticipo registrado y descontado de lo que le corresponde.');
   }catch(err){setError(financeError(err,'Revisa el pago.'));}finally{setBusy(false);}
  }
- return <SheetDialog open title={correct?'Anular anticipo':'Registrar pago de sueldo'} subtitle={item.name} icon="receipt" busy={busy} dirty={Object.values(draft).some(Boolean)} onClose={onClose} onSubmit={save}
- footer={<><button type="button" className="button button-outline" disabled={busy} onClick={onClose}>Cancelar</button><button type="submit" className="button button-primary" disabled={!valid||busy}>{busy?'Guardando…':correct?'Anular anticipo':'Registrar pago'}</button></>}>
+ return <SheetDialog open title={correct?'Anular anticipo':'Registrar anticipo'} subtitle={item.name} icon="receipt" busy={busy} dirty={Object.values(draft).some(Boolean)} onClose={onClose} onSubmit={save}
+ footer={<><button type="button" className="button button-outline" disabled={busy} onClick={onClose}>Cancelar</button><button type="submit" className="button button-primary" disabled={!valid||busy}>{busy?'Guardando…':correct?'Anular anticipo':'Registrar anticipo'}</button></>}>
  <div className="ev-fin-form">{correct?<><p>Se anulará el registro de {money(item.amount_cents)}. No mueve dinero.</p>{field('reason','Motivo')}</>:<>
- <p>Saldo salarial máximo {money(max)}. Registra solo pagos reales. No se envía dinero.</p>
+ <p>Le corresponde hasta hoy {money(max)}. Registra solo pagos reales. No se envía dinero.</p>
  {field('cash','Caja y bancos antes del pago (Bs)')}{field('reserve','Reservado para producción y obligaciones (Bs)')}{field('amount','Importe entregado (Bs)')}
- <p className="small-note">El pago debe caber en el saldo salarial y la caja libre. Si no hay reserva, escribe 0.</p>
- {amount!==null&&<p role="status">{valid?'Quedará de sueldo hasta '+money(max-amount):'Revisa el monto, la caja y la reserva.'}</p>}</>}
+ <p className="small-note">El anticipo no puede superar lo que le corresponde ni el dinero libre de reservas. Si no hay reserva, escribe 0.</p>
+ {amount!==null&&<p role="status">{valid?'Le quedará por cobrar '+money(max-amount):'Revisa el monto, el dinero y la reserva.'}</p>}</>}
  {error&&<p className="form-error" role="alert">{error}</p>}</div></SheetDialog>;
 }
 
 function FairSummary({data}){
  const t=data.trade;
  if(!t)return null;
- const cost=Number(t.cost),sales=Number(t.sales),expenses=Number(data.expenses.evalia_cents),loan=Number(data.plan.loan_cents);
- const confirmed=Number(data.orders.revenue_cents)+Number(data.fair.cash_cents);
- const other=expenses+loan+Number(data.plan.loss_before_cents);
  return <section className="surface pad ev-fin-card">
   <h2>Ventas del periodo · pedidos y feria</h2>
-  <p className="small-note">Por fecha de registro en Bolivia. Los pedidos cuentan al confirmarse, aunque falte cobrar. El conteo físico usa precio de lista y las ventas adicionales usan su importe registrado.</p>
+  <p className="small-note">Lo vendido cada día (fecha de Bolivia), cobrado o no. Los pedidos cuentan al confirmarse; el conteo físico, a precio de lista; las ventas fuera del stock, con su importe.</p>
   {t.days.map(d=><details key={d.d} className="ev-trade-day"><summary>{dayLabel(d.d)} · {d.units} prendas · {money(d.sales)}</summary>
    <div className="ev-fin-lines"><div><span>Pedidos</span><b>{money(d.orders)}</b></div><div><span>Venta física del conteo</span><b>{money(d.physical)}</b></div><div><span>Fuera del stock ({d.extras})</span><b>{money(d.extra)}</b></div></div></details>)}
-  <div className="ev-fin-lines ev-fin-formula">
-   <div className="ev-fin-total"><span>Total vendido estimado · {t.sold} prendas</span><b>{money(sales)}</b></div>
-   <div><span>− Producción del periodo · {t.made} prendas</span><b>{t.missing?'Falta ficha':money(cost)}</b></div>
-   {!t.missing&&<><div><span>Tras recuperar producción</span><b>{money(sales-cost)}</b></div>
-   <div><span>− Gastos de Evalia</span><b>{money(expenses)}</b></div>
-   <div><span>− Banco</span><b>{money(loan)}</b></div>
-   {data.plan.loss_before_cents>0&&<div><span>− Pérdida previa</span><b>{money(data.plan.loss_before_cents)}</b></div>}
-   <div className="ev-fin-total"><span>Saldo proyectado antes de socios</span><b>{money(sales-cost-other)}</b></div></>}
+  <div className="ev-fin-lines">
+   <div className="ev-fin-total"><span>Total vendido · {t.sold} prendas</span><b>{money(t.sales)}</b></div>
    <div><span>Por cobrar en pedidos</span><b>{money(data.orders.pending_cents)}</b></div>
-   <div><span>Feria pendiente de cierre</span><b>{money(data.fair.open_list_cents)}</b></div>
-   <div><span>Cobros confirmados</span><b>{money(confirmed)}</b></div>
-   {!t.missing&&<div className="ev-fin-total"><span>Saldo con cobros confirmados tras cubrir producción y obligaciones</span><b>{money(confirmed-cost-other)}</b></div>}
+   <div><span>Feria sin cierre del día</span><b>{money(data.fair.open_list_cents)}</b></div>
+   <div><span>Producción del periodo · {t.made} prendas</span><b>{t.missing?'Falta ficha':money(t.cost)}</b></div>
   </div>
-  <p className="small-note">El saldo proyectado supone cobrar todas las ventas. Incluye el costo de la producción del periodo, incluso lo que quede en stock. Los gastos y el banco se descuentan una vez en el mes. No sumes esta vista al resultado por cobros de abajo.</p>
+  <p className="small-note">La producción no se resta entera: su costo entra en el reparto a medida que se vende y se cobra cada prenda. Lo que queda en stock sigue siendo capital de Evalia.</p>
   {!t.declared&&<p className="small-note">Hasta declarar producción en Cortes, se usan las entradas de inventario.</p>}
  </section>;
 }
+
+const goalNames={store:'Alquiler de tienda',home:'Alquiler de vivienda',water:'Agua',power:'Luz',internet:'Internet',loan:'Cuota bancaria'};
 
 function MonthBody({data,onExpenses,onClosed,onNames}){
  const {ask}=useConfirmation();
@@ -241,23 +233,26 @@ function MonthBody({data,onExpenses,onClosed,onNames}){
  const requestId=useRef(null);
  const cashCents=closed?BigInt(saved?.cash_cents??0):parseMoney(cash),reserveCents=closed?BigInt(saved?.reserve_cents??0):parseMoney(reserve===''?'0':reserve);
  const inputsOk=cashCents!==null&&reserveCents!==null&&reserveCents<=cashCents;
- const due=plan.partners.map(p=>p.due_cents);
- const payout=inputsOk&&!closed?salaryPreview(plan,cashCents,reserveCents):null;
+ const payout=inputsOk&&!closed?settlePreview(plan,cashCents,reserveCents):null;
  const preview=payout?closePreview({keepCents:payout.keep,cashCents,reserveCents,goalCents:plan.reserve_goal_cents,paidCents:payout.total}):null;
- const net=Number(data.net_cents),revenue=Number(data.revenue_cents);
- const netMargin=revenue>0?Math.round(net*1000/revenue)/10:null;
+ const fair=data.fair,orders=data.orders,ex=data.expenses;
+ const sales=Number(orders.revenue_cents)+Number(fair.cash_cents),soldCost=Number(orders.cost_cents)+Number(fair.cost_cents);
+ const base=Number(plan.base_cents),percent=Number(plan.percent),each=percent/2;
+ const margin=sales>0?Math.round(base*1000/sales)/10:null;
+ const openUnits=Number(fair.open_units),openGain=Number(fair.open_list_cents)-Number(fair.open_cost_cents);
  const ended=Boolean(data.period.ended),unknown=Number(data.unknown_units)>0;
  const closable=!closed&&ended&&!unknown&&inputsOk;
  const openFrom=addDays(data.period.end,1);
- const totalDue=due.reduce((s,v)=>s+Math.max(Number(v),0),0);
+ const totalDue=plan.partners.reduce((s,p)=>s+Math.max(Number(p.due_cents),0),0);
+ const goalItems=Array.isArray(plan.reserve_goal_items)?plan.reserve_goal_items:[];
  async function close(){
   setError('');
   if(!closable||!payout)return;
-  const facts=[{label:'Resultado operativo',value:money(data.net_cents)},{label:'Pago a socios',value:money(payout.total)+(payout.short>0n?' ahora · '+money(payout.short)+' de sueldo sin arrastre':'')},
+  const facts=[{label:'Ganancia a repartir',value:money(plan.base_cents)},{label:'Pago a socios',value:money(payout.total)+(payout.short>0n?' ahora · '+money(payout.short)+' queda pendiente':'')},
    ...plan.partners.map((p,i)=>({label:names[i]??p.name,value:money(payout.paid[i])+(payout.carry[i]<0n?' · debe '+money(-payout.carry[i]):payout.carry[i]>0n?' · pendiente '+money(payout.carry[i]):'')})),
-   {label:'Reserva después',value:money(preview.reserveAfter)},{label:'Próximo mes',value:preview.nextPercent+' % para socios'}];
+   {label:'Queda en Evalia',value:money(plan.keep_cents)},{label:'Reserva después',value:money(preview.reserveAfter)},{label:'Próximo mes',value:preview.nextPercent+' % para socios'}];
   if(!await ask({severity:'warning',title:'Cerrar '+periodLabel(data.period.start,data.period.end),
-   message:'Confirma que los importes coinciden con lo entregado. El resultado queda fijo y se registran los pagos. Si después se corrige un gasto o una venta, entra en el mes siguiente.',facts,confirmLabel:'Cerrar y registrar pagos'}))return;
+   message:(openUnits>0?'Hay '+openUnits+' prendas de feria sin cierre del día: su ganancia quedará fuera del reparto. ':'')+'Confirma que los importes coinciden con lo entregado. El resultado queda fijo y se registran los pagos. Si después se corrige un gasto o una venta, entra en el mes siguiente.',facts,confirmLabel:'Cerrar y registrar pagos'}))return;
   if(!requestId.current)requestId.current=uuid();
   setBusy(true);
   try{
@@ -267,64 +262,61 @@ function MonthBody({data,onExpenses,onClosed,onNames}){
   }catch(e){setError(financeError(e,'No se pudo cerrar el periodo.'));}
   finally{setBusy(false);}
  }
- const fair=data.fair,orders=data.orders,ex=data.expenses;
  const sizes=Array.isArray(data.sizes)&&data.sizes.length?data.sizes.join(', '):null;
  return <>
   <div className="ev-fin-toolbar"><p className="small-note">Periodo <b>{periodLabel(data.period.start,data.period.end)}</b>{closed?' · cerrado el '+dayLabel(boliviaDayOf(data.closed_at),{year:true}):ended?' · terminó: ya se puede cerrar':' · se cierra desde el '+dayLabel(openFrom,{year:true})}.{sizes?' Cuenta solo las tallas de Evalia: '+sizes+'.':''}</p></div>
   <div className="ev-fin-sheet-grid">
    <div className="ev-fin-stack">
-    <FairSummary data={data}/>
     <section className="surface pad ev-fin-card" aria-labelledby="ev-month-result">
-     <h2 id="ev-month-result">Detalle por cobros y estimación de feria</h2>
+     <h2 id="ev-month-result">Ganancia del mes</h2>
      <div className="ev-fin-lines ev-fin-formula">
       <div><span>Pedidos cobrados ({orders.count})</span><b>{money(orders.revenue_cents)}</b></div>
-      {Number(orders.pending_cents)>0&&<p className="small-note">Aún por cobrar: {money(orders.pending_cents)} de {orders.pending_orders} {orders.pending_orders===1?'pedido':'pedidos'}. Entran el mes en que se cobren.</p>}
       {Number(orders.mixed_orders)>0&&<p className="small-note">{orders.mixed_orders} {Number(orders.mixed_orders)===1?'pedido tiene':'pedidos tienen'} también otras tallas: cuenta solo la parte de Evalia y la misma proporción de lo cobrado.</p>}
       <div><span>Ferias cobradas para Evalia ({fair.closes} {fair.closes===1?'cierre del día':'cierres del día'})</span><b>{money(fair.cash_cents)}</b></div>
       {Number(fair.others_cents)>0&&<p className="small-note">Total cobrado {money(fair.total_cents)} − otras tallas {money(fair.others_cents)}.</p>}
-      {Number(fair.units)>0&&<p className="small-note">{fair.units} prendas a precio de lista {money(fair.list_cents)} · diferencia {money(Number(fair.cash_cents)-Number(fair.list_cents))} (descuentos o conteo).</p>}
-      {Number(fair.open_units)>0&&<><div><span>Ventas de feria sin cierre del día ({fair.open_units} prendas, a precio de lista)</span><b>{money(fair.open_list_cents)}</b></div>
-       <p className="small-note">Falta anotar el dinero cobrado en «Cierre del día»; mientras tanto se cuentan a precio de lista.</p></>}
-      <div className="ev-fin-total"><span>= {fair.open_units?'Ventas con estimación de feria':'Ventas cobradas'}</span><b>{money(data.revenue_cents)}</b></div>
-      <div><span>− Costo de lo vendido y cobrado</span><b>− {money(data.cost_cents)}</b></div>
-      <div className="ev-fin-total"><span>= Ganancia bruta</span><b>{money(data.gross_cents)}</b></div>
-      <div><span>− Gastos de Evalia ({ex.count})</span><b>− {money(ex.evalia_cents)}</b></div>
-      <p className="small-note">Incluye el 50 % de los compartidos ({money(ex.shared_cents)}). {onExpenses&&!closed&&<button type="button" className="ev-section-link" onClick={onExpenses}>Ver movimientos</button>}</p>
-      <div className="ev-fin-total"><span>= Resultado operativo</span><b className={net<0?'ev-fin-warn':''}>{money(data.net_cents)}</b></div>
-      <div><span>Margen operativo</span><b>{pct(netMargin)}</b></div>
-      <div><span>Resultado con cobros confirmados</span><b>{money(plan.confirmed_cents)}</b></div>
+      <div className="ev-fin-total"><span>= Ventas cobradas</span><b>{money(sales)}</b></div>
+      <div><span>− Costo de lo vendido</span><b>− {money(soldCost)}</b></div>
+      <div className="ev-fin-total"><span>= Ganancia bruta</span><b>{money(sales-soldCost)}</b></div>
+      <div><span>− Pagos de Evalia ({ex.count})</span><b>− {money(ex.evalia_cents)}</b></div>
+      {Number(ex.shared_cents)>0&&<p className="small-note">Compartidos {money(ex.shared_cents)}: Evalia pone el 50 % y cada socio su 25 % ({money(ex.partner_share_cents)}), que se descuenta de lo suyo.</p>}
+      {onExpenses&&!closed&&<p className="small-note"><button type="button" className="ev-section-link" onClick={onExpenses}>Ver movimientos</button></p>}
       <div><span>− Cuota bancaria</span><b>− {money(plan.loan_cents)}</b></div>
-      <div><span>− Pérdida anterior</span><b>− {money(plan.loss_before_cents)}</b></div>
-      <div className="ev-fin-total"><span>Antes de sueldos con reposición protegida</span><b>{money(plan.before_salary_cents??(plan.confirmed_cents-plan.loan_cents-plan.loss_before_cents))}</b></div>
-      <p className="small-note">Compras de producción {money(plan.production_cents)}. Ya se aplica el costo por talla. La cuota se descuenta completa para calcular el dinero repartible.</p>
+      {Number(plan.loss_before_cents)>0&&<div><span>− Faltante del mes anterior</span><b>− {money(plan.loss_before_cents)}</b></div>}
+      <div className="ev-fin-total"><span>= {base<0?'Faltante: no hay reparto':'Ganancia a repartir'}</span><b className={base<0?'ev-fin-warn':''}>{money(Math.abs(base))}</b></div>
+      {base<0&&<p className="small-note">El faltante se recupera antes del reparto del mes siguiente.</p>}
+      {base>0&&<><div><span>Socios · {percent} % ({each} % cada uno)</span><b>{money(plan.partners_cents)}</b></div>
+       <div><span>Evalia · {100-percent} %</span><b>{money(plan.keep_cents)}</b></div></>}
+      <div><span>Margen sobre lo cobrado</span><b>{pct(margin)}</b></div>
      </div>
+     {openUnits>0&&<p className="ev-fin-explain is-warn">Feria sin cierre del día: {openUnits} prendas, {money(fair.open_list_cents)} a precio de lista (ganancia estimada {money(openGain)}). No entra en el reparto hasta guardar su «Cierre del día»; si cierras el mes sin él, queda fuera.</p>}
      {unknown&&<p className="ev-fin-explain is-warn">{data.unknown_units} prendas vendidas sin costo: carga la ficha de su talla en «Costos por talla». El mes no se puede cerrar mientras falte.</p>}
+     {Number(orders.pending_cents)>0&&<p className="small-note">Aún por cobrar: {money(orders.pending_cents)} de {orders.pending_orders} {orders.pending_orders===1?'pedido':'pedidos'}. Entran el mes en que se cobren.</p>}
+     {Number(plan.production_cents)>0&&<p className="small-note">Compras de producción del mes: {money(plan.production_cents)}. No se restan aquí: su costo entra cuando se vende cada prenda.</p>}
      {Number(orders.before_start_cents)>0&&<p className="small-note">Cobros de pedidos confirmados antes del inicio de los cortes: {money(orders.before_start_cents)}. No entran en este resultado.</p>}
     </section>
+    <FairSummary data={data}/>
     <NamesCard names={names} disabled={closed} onSaved={onNames}/>
    </div>
    <div className="ev-fin-stack">
     <section className="surface pad ev-fin-card" aria-labelledby="ev-month-partners">
-     <div className="ev-fin-card-head"><h2 id="ev-month-partners">Para los socios</h2><span className="ev-fin-badge is-open">{plan.percent} % del excedente</span></div>
-     <p className="ev-fin-explain">Hasta {money(plan.salary_limit_cents)} por socio al mes, según cobros confirmados. Las utilidades se pagan solo al cierre sobre el excedente después de sueldos y reserva.</p>
-     {plan.advances?.length>0&&<><h3>Historial de anticipos</h3><ul className="ev-fin-exp-list">{plan.advances.map(x=><li key={x.id}><span>{plan.partners[x.partner-1].name} · {dayLabel(boliviaDayOf(x.at))}{x.voided&&<small>Anulado · {x.reason}</small>}</span><b>{money(x.amount_cents)}</b>
+     <div className="ev-fin-card-head"><h2 id="ev-month-partners">Para los socios</h2><span className="ev-fin-badge is-open">{percent} % socios · {100-percent} % Evalia</span></div>
+     <p className="ev-fin-explain">Cada socio gana el {each} % de la ganancia a repartir: es su pago del mes. Se descuentan su 25 % de los compartidos y los anticipos.</p>
+     {plan.advances?.length>0&&<><h3>Historial de anticipos</h3><ul className="ev-fin-exp-list">{plan.advances.map(x=><li key={x.id}><span>{names[x.partner-1]??plan.partners[x.partner-1].name} · {dayLabel(boliviaDayOf(x.at))}{x.voided&&<small>Anulado · {x.reason}</small>}</span><b>{money(x.amount_cents)}</b>
      {!closed&&!x.voided&&<button type="button" className="ev-section-link" onClick={()=>setSalary({...x,name:names[x.partner-1]})}>Anular</button>}</li>)}</ul></>}
      {salary&&<SalarySheet item={salary} start={data.period.start} onClose={()=>setSalary(null)} onSaved={async msg=>{setSalary(null);setCash('');setReserve('');requestId.current=null;await onNames(msg);}}/>}
 
-     <div className="ev-fin-pays">{plan.partners.map((p,i)=>{const pay=Number(p.salary_due_cents);
+     <div className="ev-fin-pays">{plan.partners.map((p,i)=>{const due=Number(p.due_cents);
       return <div key={i} className="ev-fin-pay"><h3>{closed?p.name:names[i]??p.name}</h3>
-       <div className="ev-fin-lines"><div><span>Sueldo según resultado</span><b>{money(p.salary_cents)}</b></div>
-        <div><span>− Anticipos</span><b>− {money(p.advance_cents)}</b></div>
+       <div className="ev-fin-lines"><div><span>{each} % de la ganancia</span><b>{money(p.share_cents)}</b></div>
         <div><span>− 25 % de compartidos</span><b>− {money(p.shared_expenses_cents)}</b></div>
+        <div><span>− Anticipos</span><b>− {money(p.advance_cents)}</b></div>
         {Number(p.carry_before_cents)!==0&&<div><span>{Number(p.carry_before_cents)>0?'+ Pendiente del mes anterior':'− Debía del mes anterior'}</span><b>{money(Math.abs(Number(p.carry_before_cents)))}</b></div>}</div>
-       {!closed&&<><div className="ev-fin-big"><span>{pay>=0?'Saldo salarial máximo':'Saldo a favor de Evalia'}</span><b>{money(Math.abs(pay))}</b></div>
-       {!ended&&<button type="button" className="button button-outline" disabled={busy||unknown||pay<=0} onClick={()=>setSalary({partner:i+1,name:names[i],limit:pay})}>{pay<=0?'Sin saldo salarial':'Registrar anticipo'}</button>}</>}
-       <div className="ev-fin-lines"><div><span>{closed?'Utilidad asignada':'Utilidad estimada al cierre'}</span><b>{money(payout?.share??p.share_cents)}</b></div>
-       {payout&&<div><span>Pago al cerrar con esta caja</span><b>{money(payout.paid[i])}</b></div>}
-       {closed&&<div><span>Al cierre · sueldo / utilidad pagada</span><b>{money(p.paid_salary_cents)} / {money(p.paid_profit_cents)}</b></div>}</div>
-       {closed&&p.paid_cents!==undefined&&<p className="small-note">Pagado {money(p.paid_cents)}{Number(p.carry_after_cents)>0?' · pendiente '+money(p.carry_after_cents):Number(p.carry_after_cents)<0?' · debe '+money(-Number(p.carry_after_cents)):''}</p>}
+       <div className="ev-fin-big"><span>{due>=0?'Le corresponde':'Debe a Evalia'}</span><b>{money(Math.abs(due))}</b></div>
+       {!closed&&!ended&&<button type="button" className="button button-outline" disabled={busy||unknown||due<=0} onClick={()=>setSalary({partner:i+1,name:names[i],limit:due})}>{due<=0?'Sin saldo para anticipo':'Registrar anticipo'}</button>}
+       {payout&&<div className="ev-fin-lines"><div><span>Pago al cerrar con este dinero</span><b>{money(payout.paid[i])}</b></div></div>}
+       {closed&&p.paid_cents!==undefined&&<p className="small-note">Pagado al cerrar {money(p.paid_cents)}{Number(p.carry_after_cents)>0?' · pendiente '+money(p.carry_after_cents):Number(p.carry_after_cents)<0?' · debe '+money(-Number(p.carry_after_cents)):''}</p>}
       </div>;})}</div>
-     <div className="ev-fin-big"><span>{'Saldo del resultado tras reparto'}</span><b>{money(payout?.keep??plan.keep_cents)}</b></div>
+     <div className="ev-fin-big"><span>Queda en Evalia ({100-percent} %)</span><b>{money(Math.max(Number(plan.keep_cents),0))}</b></div>
     </section>
     <section className="surface pad ev-fin-card" aria-labelledby="ev-month-cash">
      <h2 id="ev-month-cash">¿Alcanza el dinero?</h2>
@@ -337,28 +329,33 @@ function MonthBody({data,onExpenses,onClosed,onNames}){
         <label className="field"><span className="field-label">De eso, reserva de capital y obligaciones (Bs)</span><input inputMode="decimal" value={reserve} placeholder="0" disabled={busy} aria-invalid={reserve!==''&&(reserveCents===null||(cashCents!==null&&reserveCents>cashCents))?true:undefined} onChange={e=>{requestId.current=null;setError('');setReserve(e.target.value);}}/></label>
        </div>
        <p className={'ev-fin-explain'+(payout&&payout.short===0n?'':' is-warn')} aria-live="polite">{cash===''?'Escribe el dinero disponible para ver cuánto se puede pagar.':!inputsOk?'Revisa los montos: la reserva no puede ser mayor que lo disponible.':totalDue===0?'No hay pago a socios este periodo.'
-        :payout.short>0n?'Hay '+money(payout.free)+' libres (disponible menos reserva). Se pagan '+money(payout.total)+' ahora y '+money(payout.short)+' de sueldo no se arrastran.'
+        :payout.short>0n?'Hay '+money(payout.free)+' libres (disponible menos reserva). Se pagan '+money(payout.total)+' ahora y '+money(payout.short)+' quedan pendientes para el mes siguiente.'
         :'Alcanza: se pagan '+money(payout.total)+' y quedan '+money(payout.free-payout.total)+' libres además de la reserva.'}</p>
       </>}
      {Number(plan.reserve_goal_cents)>0&&<div className="ev-fin-row-margin">
       <span className="ev-fin-margin-line"><span>Reserva después del cierre: {money(closed?saved?.reserve_after_cents:preview?.reserveAfter??null)} de {money(plan.reserve_goal_cents)}</span><b>{closed?'':preview?Math.floor(preview.goalPercent)+' %':'—'}</b></span>
      </div>}
-     <p className="small-note">Meta de reserva: 2 meses de gastos de Evalia. Cuando se cumple, el reparto sube a {PAYOUT_PERCENT_HIGH} % desde el mes siguiente.</p>
+     <p className="small-note">Meta de reserva: un mes de pagos fijos{Number(plan.reserve_goal_cents)>0?' ('+money(plan.reserve_goal_cents)+')':''}. Cuando se cumple, el reparto pasa a {PAYOUT_PERCENT_HIGH} % desde el mes siguiente.</p>
+     {goalItems.length>0&&<details className="ev-trade-day"><summary>Qué cuenta en la meta</summary>
+      <div className="ev-fin-lines">{goalItems.map(g=><div key={g.category}><span>{goalNames[g.category]??g.concept} · {String(g.billing_month).slice(0,7)}{Number(g.evalia_cents)!==Number(g.amount_cents)?' · parte de Evalia':''}</span><b>{money(g.evalia_cents)}</b></div>)}</div>
+      <p className="small-note">El último pago de cada uno, una sola vez. Si un servicio no se paga en tres meses, deja de contar.</p></details>}
     </section>
     {!closed&&<div className="ev-fin-card">
      {error&&<p className="form-error" role="alert">{error}</p>}
      <button type="button" className="button button-primary" disabled={busy||!closable} onClick={close}>{busy?'Cerrando…':'Cerrar el periodo y registrar pagos'}</button>
-     <p className="small-note">{!ended?'Se habilita desde el '+dayLabel(openFrom,{year:true})+', cuando termina el periodo.':unknown?'Primero carga las fichas que faltan.':!inputsOk?'Escribe el dinero disponible y la reserva.':'Al cerrar, el resultado queda fijo; lo que se corrija después entra en el mes siguiente.'}</p>
+     <p className="small-note">{!ended?'Se habilita desde el '+dayLabel(openFrom,{year:true})+', cuando termina el periodo.':unknown?'Primero carga las fichas que faltan.':openUnits>0?'Antes de cerrar, guarda el cierre del día de la feria.':!inputsOk?'Escribe el dinero disponible y la reserva.':'Al cerrar, el resultado queda fijo; lo que se corrija después entra en el mes siguiente.'}</p>
     </div>}
     <section className="surface pad ev-fin-card" aria-labelledby="ev-month-rules">
      <h2 id="ev-month-rules">Reglas</h2>
      <ul className="ev-fin-rules">
-      <li>Cuenta solo las <b>tallas de Evalia</b>{sizes?' ('+sizes+')':''}; las otras tallas no entran en el resultado.</li>
-      <li>Los anticipos se descuentan en el momento. El sueldo sin cubrir termina con el mes.</li>
-      <li>Cuenta solo lo <b>cobrado</b>: un pedido entregado sin pagar entra el mes en que se cobra; la feria, con el cierre del día.</li>
-      <li>Si el mes da <b>pérdida, no hay reparto</b>; la pérdida se descuenta antes del siguiente.</li>
-      <li>Nunca se paga más que el <b>dinero disponible menos la reserva</b>. La reserva debe incluir la reposición de materiales.</li>
-      <li>Cada socio paga su <b>25 % de los compartidos</b>; si los pagó Evalia, se descuenta de su parte (si no alcanza, queda debiendo).</li>
+      <li>Cuenta solo las <b>tallas de Evalia</b>{sizes?' ('+sizes+')':''} y solo lo <b>cobrado</b>: un pedido entra el mes en que se cobra; la feria, con el cierre del día.</li>
+      <li>Ventas cobradas − <b>costo de lo vendido</b> − pagos de Evalia − cuota bancaria − faltante anterior = <b>ganancia a repartir</b>.</li>
+      <li>Los pagos de una vez al mes (alquiler, servicios, cuota) cuentan <b>completos</b> el mes en que se pagan.</li>
+      <li>Socios <b>{percent} %</b> ({each} % cada uno) y Evalia {100-percent} %. Cuando la reserva llega a un mes de pagos fijos, pasa a {PAYOUT_PERCENT_HIGH}/{100-PAYOUT_PERCENT_HIGH}.</li>
+      <li>Cada socio paga su <b>25 % de los compartidos</b>: se descuenta de lo suyo (si no alcanza, queda debiendo).</li>
+      <li>Los anticipos se descuentan en el momento y no superan lo que le corresponde hasta hoy.</li>
+      <li>Si no hay ganancia, <b>no hay reparto</b>; el faltante se recupera antes del siguiente.</li>
+      <li>Nunca se paga más que el <b>dinero disponible menos la reserva</b>; lo que no alcanza queda pendiente para el mes siguiente.</li>
      </ul>
     </section>
    </div>

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {ACCESS_ACTIONS,ACCESS_KEYS,normalizePermissions} from '../web/lib/access.js';
 import {CUT_READY_PERCENT,PAYOUT_PERCENT,PAYOUT_PERCENT_HIGH,addDays,boliviaDayOf,closePreview,cutMargin,dayLabel,fairDateChoices,
- fairReference,salaryPreview,financeError,parseMoney,payoutPlan,periodLabel,sharedSplit,sortCuts} from '../web/lib/finance-period.js';
+ fairReference,settlePreview,financeError,parseMoney,payoutPlan,periodLabel,sharedSplit,sortCuts} from '../web/lib/finance-period.js';
 
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const sql=read('supabase/migrations/20261219130000_corte_y_socios.sql');
@@ -194,18 +194,41 @@ test('ajuste de cortes: solo tallas de Evalia, inicio el 18-12 y cierre cuando d
  assert.match(read('web/lib/api.js'),/p_others_cents:othersCents/);
 });
 
-test('sueldos: prioridad, límite de caja, utilidad y anticipos sin duplicación',()=>{
- const plan={percent:40,confirmed_cents:1000000,loan_cents:0,base_cents:300000,
-  partners:[{salary_cents:350000,salary_due_cents:250000},{salary_cents:350000,salary_due_cents:350000}]};
- const full=salaryPreview(plan,1000000n,100000n);
- assert.deepEqual(full.paid,[310000n,410000n]);
- assert.equal(full.keep,180000n);
- const short=salaryPreview(plan,500000n,200000n);
- assert.deepEqual(short.paid,[125000n,175000n]);
- assert.deepEqual(short.carry,[0n,0n]);
- assert.equal(short.share,0n);
- assert.equal(salaryPreview({...plan,percent:50},900000n,0n).share,75000n);
- assert.equal(salaryPreview(plan,600000n,600000n).total,0n);
+test('reparto (20-12-2026): cascada del propietario, 20 % por socio, faltante y meta de un mes de pagos fijos',()=>{
+ const rep=read('supabase/migrations/20261220120000_reparto_socios.sql');
+ // Ventas cobradas − costo de lo vendido − pagos de Evalia = confirmado; − faltante − cuota = a repartir.
+ assert.match(rep,/confirmed:=\(v_result->>'net_cents'\)::bigint-\(v_result#>>'\{fair,open_list_cents\}'\)::bigint\+\(v_result#>>'\{fair,open_cost_cents\}'\)::bigint;/);
+ assert.match(rep,/v_base:=confirmed-v_loss-loan;\n v_each:=case when v_base>0 then \(v_base\*v_percent\)\/200 else 0 end;/);
+ // Sin sueldo fijo previo ni tope por producción fabricada.
+ assert.doesNotMatch(rep,/350000,greatest|trade,cost|salary_due_cents/);
+ assert.match(rep,/'due_cents',v_each-advances\[i\]-v_shared\+v_carry/);
+ assert.match(rep,/'loss_after_cents',greatest\(-v_base,0\),'keep_cents',v_base-2\*v_each/);
+ // Meta: último pago de cada servicio fijo y de la cuota (parte de Evalia), de los últimos tres meses.
+ assert.match(rep,/e\.category in \('store','home','water','power','internet','loan'\)/);
+ assert.match(rep,/interval '2 months'/);
+ assert.match(rep,/revoke all on function evalia_security\.reserve_goal\(date\) from public,anon,authenticated,service_role;/);
+ // Anticipos: hasta lo que le corresponde hoy; al cerrar, lo que no alcanza queda pendiente.
+ assert.match(rep,/amt>\(j->'plan'->'partners'->\(part-1\)->>'due_cents'\)::bigint/);
+ assert.match(rep,/'carry_after_cents',\(item->>'due_cents'\)::bigint-paid\[i\]/);
+ assert.doesNotMatch(rep,/function public\.close_evalia_period/);
+ // Vista previa del navegador: igual que settle_payroll.
+ const plan={keep_cents:600000,partners:[{due_cents:150000},{due_cents:-5000}]};
+ const full=settlePreview(plan,1000000n,100000n);
+ assert.deepEqual(full.paid,[150000n,0n]);
+ assert.deepEqual(full.carry,[0n,-5000n]);
+ assert.equal(full.keep,600000n);
+ const short=settlePreview({...plan,partners:[{due_cents:150000},{due_cents:50000}]},300000n,200000n);
+ assert.deepEqual(short.paid,[75000n,25000n]);
+ assert.deepEqual(short.carry,[75000n,25000n]);
+ assert.equal(short.short,100000n);
+ assert.equal(settlePreview(plan,600000n,600000n).total,0n);
+ // La pantalla muestra la cascada, el aviso de feria sin cierre y la meta de un mes.
+ const ui=read('web/app/finance-month.jsx');
+ assert.match(ui,/settlePreview\(plan,cashCents,reserveCents\)/);
+ assert.match(ui,/Ganancia a repartir/);
+ assert.match(ui,/Meta de reserva: un mes de pagos fijos/);
+ assert.match(ui,/No entra en el reparto hasta guardar su «Cierre del día»/);
+ assert.doesNotMatch(ui,/salary_due_cents|salary_cents|2 meses/);
 });
 
 test('cierre de feria: referencia física sin pedidos, sin sumar dos veces los adicionales ni mezclar cierres',()=>{

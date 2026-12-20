@@ -457,6 +457,7 @@ Copiar el siguiente texto y completar las variables del trabajo:
 **Fuentes prioritarias del contrato vigente:**
 - `docs/49_ENTREGAS_ENVIOS_IMPRESION.md` — D8, clasificación, snapshot, impresión privada.
 - `docs/48_PEDIDOS_UX_COBRO_EXPRESS.md` — D7, selector, pasos y cobro/retiro express.
+- `docs/83_REPARTO_SOCIOS_DIC_2026.md` — reparto del mes entre Evalia y los socios (cascada, 40/60 → 50/50, meta de un mes de pagos fijos). Reglas vigentes de Finanzas: documentos 79 a 83.
 - `docs/47_AJUSTES_UX_PRE_REDISENO.md` — WhatsApp y limpieza de opciones de reserva.
 - `docs/46_DECISION_SOLO_PEDIDOS.md` — D6: no crear nuevas reservas.
 - `docs/39_CAPTURA_DOCENAS_COLORES_INDIVIDUALES.md` — docenas + extras, mínimo por modelo.

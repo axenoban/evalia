@@ -33,19 +33,24 @@ begin
  begin perform public.record_evalia_expense(e,gen_random_uuid()); raise exception 'Cuota duplicada'; exception when unique_violation then null; end;
  perform public.record_evalia_expense(e||'{"category":"home","concept":"Alquiler vivienda","kind":"shared","amount_cents":40000}',gen_random_uuid());
  j:=public.get_evalia_period_result();
- if (j#>>'{expenses,evalia_cents}')::bigint<>20000 or (j#>>'{plan,partners,0,salary_due_cents}')::bigint<>340000 then raise exception 'Fallo clasificación o sueldo'; end if;
- s:=jsonb_build_object('start',d,'partner',1,'amount_cents',340000,'cash_cents',400000,'reserve_cents',60000);
+ -- 15 000 Bs cobrados − 200 Bs de Evalia (mitad de la vivienda) − 500 de cuota = 14 300 a repartir; 20 % = 2 860 por socio,
+ -- menos su 25 % de la vivienda (100) = 2 760. Evalia: 8 580. Meta: cuota 500 + mitad de la vivienda 200 (la compra no cuenta).
+ if (j#>>'{expenses,evalia_cents}')::bigint<>20000 or (j#>>'{plan,base_cents}')::bigint<>1430000 or (j#>>'{plan,partners,0,share_cents}')::bigint<>286000
+  or (j#>>'{plan,partners,0,due_cents}')::bigint<>276000 or (j#>>'{plan,keep_cents}')::bigint<>858000 or (j#>>'{plan,reserve_goal_cents}')::bigint<>70000
+  or (j#>>'{plan,loss_after_cents}')::bigint<>0 then raise exception 'Fallo clasificación o reparto: %',j->'plan'; end if;
+ s:=jsonb_build_object('start',d,'partner',1,'amount_cents',276000,'cash_cents',400000,'reserve_cents',60000);
  perform public.record_evalia_salary(s,rid);
  if (public.record_evalia_salary(s,rid)->>'replayed')::boolean is not true then raise exception 'Reintento'; end if;
  begin perform public.record_evalia_salary(s,gen_random_uuid()); raise exception 'Superó sueldo'; exception when check_violation then null; end;
- begin perform public.record_evalia_salary(s||'{"partner":2,"cash_cents":340000}',gen_random_uuid()); raise exception 'Usó reserva'; exception when invalid_parameter_value then null; end;
+ begin perform public.record_evalia_salary(s||'{"partner":2,"cash_cents":276000}',gen_random_uuid()); raise exception 'Usó reserva'; exception when invalid_parameter_value then null; end;
  j:=public.get_evalia_period_result();
- if (j#>>'{plan,partners,0,salary_due_cents}')::bigint<>0 or (j#>>'{plan,partners,1,salary_due_cents}')::bigint<>340000 then raise exception 'No aisló el saldo'; end if;
+ if (j#>>'{plan,partners,0,due_cents}')::bigint<>0 or (j#>>'{plan,partners,0,advance_cents}')::bigint<>276000 or (j#>>'{plan,partners,1,due_cents}')::bigint<>276000
+  or (j#>>'{plan,keep_cents}')::bigint<>858000 then raise exception 'No aisló el saldo'; end if;
  perform public.record_evalia_salary('{"void_reason":"Corrección de prueba"}',rid);
- if (public.get_evalia_period_result()#>>'{plan,partners,0,salary_due_cents}')::bigint<>340000 then raise exception 'Anulación'; end if;
+ if (public.get_evalia_period_result()#>>'{plan,partners,0,due_cents}')::bigint<>276000 then raise exception 'Anulación'; end if;
 end $test$;
 reset role;
 
-select pass('Clasificación, cuota única, compartidos, anticipo idempotente, tope, reserva, aislamiento y anulación');
+select pass('Clasificación, cuota única, cascada del reparto, meta de un mes, anticipo idempotente, tope, reserva, aislamiento y anulación');
 select * from finish();
 rollback;

@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
-select plan(126);
+select plan(128);
 -- Corte y socios (19-12-2026). Escenario y cifras SINTÉTICAS (no son datos del negocio): inicio el 03-11-2026 para tener
 -- un periodo ya terminado. Modelo A talla M (120 Bs la docena) y modelo B talla L (60 Bs la docena).
 -- Índice de un solo propietario: si la base ya tiene uno, se usa este de prueba (todo se revierte al final).
@@ -78,12 +78,12 @@ insert into public.order_lines(order_id,model_id,quantity,dozen_count,extra_unit
 update public.model_inventory set on_hand=26 where model_id='b1090000-0000-4000-8000-0000000000a1';
 update public.model_inventory set on_hand=6 where model_id='b1090000-0000-4000-8000-0000000000b1';
 -- Cierre del día de la feria del 08-11 (cubre la venta de A del 08-11; la de B del 09-11 queda sin cierre). Gastos de
--- noviembre: luz 170 Bs compartida, alquiler 500 Bs de Evalia y uno anulado.
+-- noviembre: luz 170 Bs compartida y alquiler de la tienda 500 Bs (pagos fijos del mes) y uno anulado.
 insert into public.finance_day_closes(request_id,fair_date,total_cents,qr_cents,covers_from,covers_to,units,list_cents,recorded_by) values
  (gen_random_uuid(),'2026-11-08',29000,10000,'2026-11-03 00:00-04','2026-11-08 20:00-04',30,30000,'b1090000-0000-4000-8000-000000000002');
-insert into public.finance_expenses(request_id,spent_on,concept,amount_cents,kind,recorded_by) values
- (gen_random_uuid(),'2026-11-15','Luz',17000,'shared','b1090000-0000-4000-8000-000000000001'),
- (gen_random_uuid(),'2026-11-20','Alquiler',50000,'evalia','b1090000-0000-4000-8000-000000000001');
+insert into public.finance_expenses(request_id,spent_on,concept,amount_cents,kind,recorded_by,category,billing_month) values
+ (gen_random_uuid(),'2026-11-15','Luz',17000,'shared','b1090000-0000-4000-8000-000000000001','power','2026-11-01'),
+ (gen_random_uuid(),'2026-11-20','Alquiler',50000,'evalia','b1090000-0000-4000-8000-000000000001','store','2026-11-01');
 insert into public.finance_expenses(request_id,spent_on,concept,amount_cents,kind,recorded_by,voided_at,voided_by,void_reason) values
  (gen_random_uuid(),'2026-11-21','Duplicado',9900,'evalia','b1090000-0000-4000-8000-000000000001',now(),'b1090000-0000-4000-8000-000000000001','Repetido');
 
@@ -170,12 +170,15 @@ select is((select j->'expenses'->>'evalia_cents'||'/'||(j->'expenses'->>'shared_
  'gastos de Evalia: alquiler + 50 % de la luz; el anulado no cuenta');
 select is((select (j->>'net_cents')::bigint from p1),-48600::bigint,'utilidad neta: pérdida');
 select is((select j->'plan'->>'percent'||'/'||(j->'plan'->>'reserve_goal_cents')||'/'||(j->'plan'->'partners'->0->>'due_cents')||'/'||(j->'plan'->'partners'->1->>'due_cents') from p1),
- '40/125357/-4250/-4250','40 %, meta de reserva de 2 meses de gastos y cada socio debe su 25 % de la luz');
+ '40/58500/-4250/-4250','40 %, meta de reserva de un mes de pagos fijos (tienda + mitad de la luz) y cada socio debe su 25 % de la luz');
+select is((select string_agg((x->>'category')||':'||(x->>'evalia_cents'),',') from p1,jsonb_array_elements(j->'plan'->'reserve_goal_items') x),
+ 'store:50000,power:8500','la meta lista cada pago fijo una sola vez con la parte de Evalia');
 select throws_ok($q$select public.close_evalia_period('2026-12-01',100000,20000,gen_random_uuid())$q$,'23514',null,'solo se cierra el periodo abierto, en orden');
 select throws_ok($q$select public.close_evalia_period('2026-11-03',100000,200000,gen_random_uuid())$q$,'22023',null,'la reserva no puede ser mayor que lo disponible');
 select is(public.close_evalia_period('2026-11-03',100000,20000,'b1090000-0000-4000-8000-0000000000d1')-'period_start','{"replayed": false, "paid_cents": 0, "next_percent": 40}'::jsonb,'noviembre cerrado sin pago a socios');
 select is(public.close_evalia_period('2026-11-03',100000,20000,'b1090000-0000-4000-8000-0000000000d1')->>'replayed','true','reintento del cierre del mes');
 reset role;
+select is((evalia_security.reserve_goal('2027-02-28')->>'cents')::bigint,0::bigint,'un pago fijo de hace más de tres meses ya no cuenta en la meta');
 select is((select net_cents||'/'||loss_after_cents||'/'||reserve_after_cents||'/'||next_percent||'/'||(partners->0->>'carry_after_cents')||'/'||(partners->1->>'carry_after_cents') from public.finance_period_closes),
  '-48600/49300/20000/40/-4250/-4250','el cierre arrastra la pérdida confirmada sin los 700 de margen provisional, la reserva y lo que debe cada socio');
 set local role authenticated;
@@ -212,7 +215,7 @@ create temporary table p2 as select public.get_evalia_period_result() j;
 select is((select j->'period'->>'start'||'/'||(j->>'closed')||'/'||jsonb_array_length(j->'history') from p2),'2026-12-01/false/1','diciembre abierto con noviembre en el historial');
 select is((select (j->>'net_cents')::bigint from p2),-100::bigint,'diciembre: pago de P1 + feria cobrada − costos − bolsas');
 select is((select j->'plan'->>'loss_before_cents'||'/'||(j->'plan'->'partners'->0->>'carry_before_cents')||'/'||(j->'plan'->>'reserve_goal_cents')||'/'||(j->'plan'->'partners'->0->>'name') from p2),
- '49300/-4250/5806/Ana','arrastre de la pérdida y de lo que debe cada socio');
+ '49300/-4250/58500/Ana','arrastre de la pérdida y de lo que debe cada socio; la meta sigue con el último pago fijo de cada tipo');
 select is(public.get_evalia_period_result('2026-11-03')->'close'->>'reserve_after_cents','20000','noviembre cerrado se lee tal como se guardó');
 select throws_ok($q$select public.get_evalia_period_result('2026-10-01')$q$,'P0002',null,'periodo inexistente');
 set local request.jwt.claims='{"sub":"b1090000-0000-4000-8000-000000000002","session_id":"b1090000-0000-4000-8000-000000000012","aal":"aal1"}';
@@ -335,15 +338,16 @@ update public.models set archived_at=(select evalia_security.bolivia_start(cuts_
  where id='b1090000-0000-4000-8000-0000000000c9';
 select is((select remaining from evalia_security.cut_flows() where model_id='b1090000-0000-4000-8000-0000000000c9' and row_kind='lot'),6,'actividad posterior al archivo anterior: conserva llegada y venta');
 reset role;
--- Cierre con reserva, anticipos y utilidades. El efectivo ya descuenta anticipos.
-create temporary table demo_pay as select jsonb_build_object('confirmed_cents',1000000,'loan_cents',0,'base_cents',300000,'percent',40,
- 'partners',jsonb_build_array(jsonb_build_object('salary_cents',350000,'salary_due_cents',250000),
- jsonb_build_object('salary_cents',350000,'salary_due_cents',350000))) p;
-select is((select evalia_security.settle_payroll(p,900000)#>>'{partners,0,paid_cents}' from demo_pay),'310000','sueldo menos anticipo más 60 mil de utilidad');
-select is((select evalia_security.settle_payroll(p,900000)->>'keep_cents' from demo_pay),'180000','queda 60 % del excedente');
-select is((select evalia_security.settle_payroll(p,300000)#>>'{partners,1,paid_salary_cents}' from demo_pay),'175000','prioriza sueldo proporcional a caja libre');
-select is((select evalia_security.settle_payroll(p,300000)#>>'{partners,1,carry_after_cents}' from demo_pay),'0','el sueldo no cubierto no es deuda');
-select is((select evalia_security.settle_payroll(p,300000)#>>'{partners,0,paid_profit_cents}' from demo_pay),'0','sin excedente no se reparten utilidades');
-select is((select evalia_security.settle_payroll(p||'{"percent":50}',900000)#>>'{partners,1,paid_profit_cents}' from demo_pay),'75000','reserva completa permite el 50 %');
+-- Pago al cerrar (20-12-2026): lo que corresponde a cada socio hasta el dinero libre; lo demás queda pendiente.
+create temporary table demo_pay as select jsonb_build_object('keep_cents',600000,'partners',jsonb_build_array(
+ jsonb_build_object('share_cents',200000,'due_cents',150000),jsonb_build_object('share_cents',200000,'due_cents',-5000))) p;
+select is((select evalia_security.settle_payroll(p,900000)#>>'{partners,0,paid_cents}' from demo_pay),'150000','con dinero suficiente se paga lo que corresponde');
+select is((select evalia_security.settle_payroll(p,900000)#>>'{partners,1,paid_cents}'||'/'||(evalia_security.settle_payroll(p,900000)#>>'{partners,1,carry_after_cents}') from demo_pay),
+ '0/-5000','lo que debe un socio se descuenta el mes siguiente');
+select is((select evalia_security.settle_payroll(p,90000)#>>'{partners,0,paid_cents}'||'/'||(evalia_security.settle_payroll(p,90000)#>>'{partners,0,carry_after_cents}') from demo_pay),
+ '90000/60000','sin dinero suficiente se paga lo libre y el resto queda pendiente');
+select is((select evalia_security.settle_payroll(jsonb_set(p,'{partners,1,due_cents}','50000'),100000)#>>'{partners,1,paid_cents}' from demo_pay),'25000','dos socios con dinero corto: en proporción');
+select is((select evalia_security.settle_payroll(p,0)->>'keep_cents' from demo_pay),'600000','lo que queda en Evalia sale del reparto, no del dinero declarado');
+select is((select evalia_security.settle_payroll(p,0)#>>'{partners,0,share_cents}' from demo_pay),'200000','el 20 % de cada socio no cambia con el dinero disponible');
 select * from finish();
 rollback;

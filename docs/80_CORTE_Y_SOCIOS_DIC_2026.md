@@ -83,7 +83,7 @@ Los cobros de pedidos confirmados antes del inicio se muestran aparte y no entra
 - **Pérdida:** si la utilidad es negativa no hay reparto, y la pérdida se descuenta antes del siguiente.
 - **Dinero disponible:** al cerrar se anota el dinero disponible y la reserva. Nunca se paga más que (disponible − reserva). Si no alcanza, se paga en proporción y el resto queda **pendiente** para el mes siguiente.
 - Si Evalia pagó todo un gasto compartido y la parte del socio no alcanza, el socio queda **debiendo** esa diferencia al mes siguiente.
-- **Meta de reserva:** 2 meses de gastos de Evalia (gastos del periodo × 30 / días × 2). Cuando la reserva después del cierre la alcanza, el mes siguiente paga 50 %.
+- **Meta de reserva:** 2 meses de gastos de Evalia (gastos del periodo × 30 / días × 2). Cuando la reserva después del cierre la alcanza, el mes siguiente paga 50 %. *Reemplazada el 20-12-2026: un mes de pagos fijos (documento 83).*
 - **Cierre del mes:** solo el periodo abierto, ya terminado y sin prendas vendidas sin costo. El resultado queda fijo; una corrección posterior entra en el mes siguiente.
 - Nombres de los socios: editables por el propietario (por defecto «Socio 1» y «Socio 2»).
 
@@ -212,3 +212,7 @@ El servidor aplica las mismas reglas. Las 5 tablas nuevas tienen RLS sin políti
 ## 10. Saldos archivados antes del inicio (19-12-2026)
 
 El archivo conserva existencias históricas. El primer corte excluye los modelos archivados antes de la medianoche boliviana de inicio sin movimientos de unidades ni pedidos activos o completados desde entonces. Si se archiva un modelo durante el corte, sus ventas se conservan. La corrección solo cambia la lectura de lotes en `evalia_security.cut_flows()`. No modifica inventario, pagos ni cierres. La prueba 109 añade cuatro regresiones para archivo y actividad.
+
+## 11. Reparto vigente (20-12-2026)
+
+El reparto del mes sigue la cascada del propietario: ventas cobradas − costo de lo vendido − pagos de Evalia − cuota bancaria − faltante anterior = ganancia a repartir. Socios 40 % (20 % cada uno) y Evalia 60 %; 50/50 desde el mes siguiente a completar la reserva. Meta de reserva: un mes de pagos fijos. Detalle, razonamiento y pruebas en el [documento 83](83_REPARTO_SOCIOS_DIC_2026.md).
