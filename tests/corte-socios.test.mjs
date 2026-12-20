@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {ACCESS_ACTIONS,ACCESS_KEYS,normalizePermissions} from '../web/lib/access.js';
 import {CUT_READY_PERCENT,PAYOUT_PERCENT,PAYOUT_PERCENT_HIGH,addDays,boliviaDayOf,closePreview,cutMargin,dayLabel,fairDateChoices,
- salaryPreview,financeError,parseMoney,payoutPlan,periodLabel,sharedSplit,sortCuts} from '../web/lib/finance-period.js';
+ fairReference,salaryPreview,financeError,parseMoney,payoutPlan,periodLabel,sharedSplit,sortCuts} from '../web/lib/finance-period.js';
 
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const sql=read('supabase/migrations/20261219130000_corte_y_socios.sql');
@@ -206,4 +206,17 @@ test('sueldos: prioridad, límite de caja, utilidad y anticipos sin duplicación
  assert.equal(short.share,0n);
  assert.equal(salaryPreview({...plan,percent:50},900000n,0n).share,75000n);
  assert.equal(salaryPreview(plan,600000n,600000n).total,0n);
+});
+
+test('cierre de feria: referencia física sin pedidos, sin sumar dos veces los adicionales ni mezclar cierres',()=>{
+ const data={pending:{units:15,list_cents:18000,models:[{units:3,list_cents:3600}]},
+  others:{units:4,list_cents:8000},orders:{revenue_cents:90000},
+  last:{units:8,list_cents:11000,others_units:2,others_list_cents:3000,total_cents:13500}};
+ assert.deepEqual(fairReference(data),{units:15,otherUnits:4,list:18000,otherList:8000,totalUnits:19,totalList:26000});
+ assert.deepEqual(fairReference(data,true),{units:8,otherUnits:2,list:11000,otherList:3000,totalUnits:10,totalList:14000});
+ assert.equal(fairReference({pending:data.pending}).totalList,18000);
+ assert.equal(fairReference({others:data.others}).totalUnits,4);
+ const ui=read('web/app/day-close.jsx');
+ assert.match(ui,/owner&&totalUnits>0/);
+ assert.match(ui,/totalCents:Number\(totalCents\)/);
 });

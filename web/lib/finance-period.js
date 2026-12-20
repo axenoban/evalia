@@ -112,3 +112,12 @@ export function salaryPreview(plan,cash,reserve){
  return {paid,total:paid[0]+paid[1],free,share,salaries:salary.paid,short:salary.short,
   carry:balances.map(b=>b<0n?b:0n),keep:BigInt(plan.confirmed_cents)-BigInt(plan.loan_cents)-gross};
 }
+
+// Referencia de ventas físicas. El importe real se escribe y confirma por separado.
+export function fairReference(data,correcting=false){
+ const own=correcting?data.last:data.pending;
+ const other=correcting?{units:own?.others_units,list_cents:own?.others_list_cents}:data.others;
+ const units=Number(own?.units??0),otherUnits=Number(other?.units??0);
+ const list=Number(own?.list_cents??0),otherList=Number(other?.list_cents??0);
+ return {units,otherUnits,list,otherList,totalUnits:units+otherUnits,totalList:list+otherList};
+}
