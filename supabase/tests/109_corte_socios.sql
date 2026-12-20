@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
-select plan(120);
+select plan(126);
 -- Corte y socios (19-12-2026). Escenario y cifras SINTÉTICAS (no son datos del negocio): inicio el 03-11-2026 para tener
 -- un periodo ya terminado. Modelo A talla M (120 Bs la docena) y modelo B talla L (60 Bs la docena).
 -- Índice de un solo propietario: si la base ya tiene uno, se usa este de prueba (todo se revierte al final).
@@ -177,7 +177,7 @@ select is(public.close_evalia_period('2026-11-03',100000,20000,'b1090000-0000-40
 select is(public.close_evalia_period('2026-11-03',100000,20000,'b1090000-0000-4000-8000-0000000000d1')->>'replayed','true','reintento del cierre del mes');
 reset role;
 select is((select net_cents||'/'||loss_after_cents||'/'||reserve_after_cents||'/'||next_percent||'/'||(partners->0->>'carry_after_cents')||'/'||(partners->1->>'carry_after_cents') from public.finance_period_closes),
- '-48600/48600/20000/40/-4250/-4250','el cierre guarda la pérdida a descontar, la reserva y lo que debe cada socio');
+ '-48600/49300/20000/40/-4250/-4250','el cierre arrastra la pérdida confirmada sin los 700 de margen provisional, la reserva y lo que debe cada socio');
 set local role authenticated;
 select throws_ok($q$select public.record_evalia_expense('{"spent_on":"2026-11-28","concept":"Tarde","amount_cents":3000,"kind":"evalia"}',gen_random_uuid())$q$,'23514',null,'mes cerrado: no se anotan gastos');
 select throws_ok($q$select public.void_evalia_expense((select (x->>'id')::uuid from jsonb_array_elements(public.list_evalia_expenses('2026-11-03')->'items') x where x->>'concept'='Luz'),'error')$q$,'23514',null,'mes cerrado: no se anulan gastos');
@@ -212,7 +212,7 @@ create temporary table p2 as select public.get_evalia_period_result() j;
 select is((select j->'period'->>'start'||'/'||(j->>'closed')||'/'||jsonb_array_length(j->'history') from p2),'2026-12-01/false/1','diciembre abierto con noviembre en el historial');
 select is((select (j->>'net_cents')::bigint from p2),-100::bigint,'diciembre: pago de P1 + feria cobrada − costos − bolsas');
 select is((select j->'plan'->>'loss_before_cents'||'/'||(j->'plan'->'partners'->0->>'carry_before_cents')||'/'||(j->'plan'->>'reserve_goal_cents')||'/'||(j->'plan'->'partners'->0->>'name') from p2),
- '48600/-4250/5806/Ana','arrastre de la pérdida y de lo que debe cada socio');
+ '49300/-4250/5806/Ana','arrastre de la pérdida y de lo que debe cada socio');
 select is(public.get_evalia_period_result('2026-11-03')->'close'->>'reserve_after_cents','20000','noviembre cerrado se lee tal como se guardó');
 select throws_ok($q$select public.get_evalia_period_result('2026-10-01')$q$,'P0002',null,'periodo inexistente');
 set local request.jwt.claims='{"sub":"b1090000-0000-4000-8000-000000000002","session_id":"b1090000-0000-4000-8000-000000000012","aal":"aal1"}';
@@ -335,5 +335,15 @@ update public.models set archived_at=(select evalia_security.bolivia_start(cuts_
  where id='b1090000-0000-4000-8000-0000000000c9';
 select is((select remaining from evalia_security.cut_flows() where model_id='b1090000-0000-4000-8000-0000000000c9' and row_kind='lot'),6,'actividad posterior al archivo anterior: conserva llegada y venta');
 reset role;
+-- Cierre con reserva, anticipos y utilidades. El efectivo ya descuenta anticipos.
+create temporary table demo_pay as select jsonb_build_object('confirmed_cents',1000000,'loan_cents',0,'base_cents',300000,'percent',40,
+ 'partners',jsonb_build_array(jsonb_build_object('salary_cents',350000,'salary_due_cents',250000),
+ jsonb_build_object('salary_cents',350000,'salary_due_cents',350000))) p;
+select is((select evalia_security.settle_payroll(p,900000)#>>'{partners,0,paid_cents}' from demo_pay),'310000','sueldo menos anticipo más 60 mil de utilidad');
+select is((select evalia_security.settle_payroll(p,900000)->>'keep_cents' from demo_pay),'180000','queda 60 % del excedente');
+select is((select evalia_security.settle_payroll(p,300000)#>>'{partners,1,paid_salary_cents}' from demo_pay),'175000','prioriza sueldo proporcional a caja libre');
+select is((select evalia_security.settle_payroll(p,300000)#>>'{partners,1,carry_after_cents}' from demo_pay),'0','el sueldo no cubierto no es deuda');
+select is((select evalia_security.settle_payroll(p,300000)#>>'{partners,0,paid_profit_cents}' from demo_pay),'0','sin excedente no se reparten utilidades');
+select is((select evalia_security.settle_payroll(p||'{"percent":50}',900000)#>>'{partners,1,paid_profit_cents}' from demo_pay),'75000','reserva completa permite el 50 %');
 select * from finish();
 rollback;
