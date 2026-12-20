@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
-select plan(330);
+select plan(334);
 -- Inventario cerrado: toda ampliación exige revisión explícita.
 create temporary table e1_expected(sig text primary key, authenticated boolean, service boolean);
 insert into e1_expected values
@@ -92,6 +92,7 @@ insert into e1_expected values
  ('public.close_evalia_cut(date,uuid,date)',true,false),
  ('public.get_evalia_day_close()',true,false),
  ('public.save_evalia_day_close(date,bigint,bigint,uuid,bigint)',true,false),
+ ('public.save_evalia_production(jsonb,uuid)',true,false),
  ('public.record_evalia_salary(jsonb,uuid)',true,false),
  ('public.list_evalia_expenses(date)',true,false),
  ('public.record_evalia_expense(jsonb,uuid)',true,false),
@@ -102,7 +103,7 @@ insert into e1_expected values
  -- Ajuste de cortes (19-12-2026): inicio de los cortes y tallas de Evalia, solo propietario (lo verifica el cuerpo).
  ('public.set_evalia_cuts_start(date)',true,false),
  ('public.set_evalia_owned_sizes(text[])',true,false);
-select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef),85,'Inventario de SECURITY DEFINER');
+select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef),86,'Inventario de SECURITY DEFINER');
 select is((select count(*)::integer from e1_expected e where to_regprocedure(e.sig) is null),0,'Todas las firmas existen');
 select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef and not coalesce(p.proconfig @> array['search_path=""'],false)),0,'Todas tienen search_path vacío');
 select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid=p.pronamespace cross join lateral aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a where n.nspname='public' and p.prosecdef and a.grantee=0 and a.privilege_type='EXECUTE'),0,'Ninguna concede EXECUTE a PUBLIC');
@@ -174,6 +175,7 @@ select throws_ok('select public.get_evalia_cuts()','42501',null,'Sin perfil: get
 select throws_ok('select public.close_evalia_cut(null::date,null::uuid,null::date)','42501',null,'Sin perfil: close_evalia_cut denegada');
 select throws_ok('select public.get_evalia_day_close()','42501',null,'Sin perfil: get_evalia_day_close denegada');
 select throws_ok('select public.save_evalia_day_close(null::date,null::bigint,null::bigint,null::uuid,null::bigint)','42501',null,'Sin perfil: save_evalia_day_close denegada');
+select throws_ok('select public.save_evalia_production(null::jsonb,null::uuid)','42501',null,'Sin perfil no registra producción');
 select throws_ok('select public.record_evalia_salary(null::jsonb,null::uuid)','42501',null,'Sin perfil no se anticipa sueldo');
 select throws_ok('select public.list_evalia_expenses(null::date)','42501',null,'Sin perfil: list_evalia_expenses denegada');
 select throws_ok('select public.record_evalia_expense(null::jsonb,null::uuid)','42501',null,'Sin perfil: record_evalia_expense denegada');

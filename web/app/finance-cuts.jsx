@@ -6,8 +6,8 @@
 // (estos dos, hasta el primer cierre guardado). Lo que queda al cerrar pasa al corte siguiente abierto o espera la
 // próxima llegada.
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {closeCut,loadCuts,setCutsStart,setOwnedSizes} from '../lib/api.js';
-import {CUT_READY_PERCENT,CUT_STATUS,boliviaDayOf,cutMargin,dayLabel,financeError,sortCuts} from '../lib/finance-period.js';
+import {saveProduction,closeCut,loadCuts,setCutsStart,setOwnedSizes} from '../lib/api.js';
+import {parseMoney,CUT_READY_PERCENT,CUT_STATUS,boliviaDayOf,cutMargin,dayLabel,financeError,sortCuts} from '../lib/finance-period.js';
 import {Kpis,MarginBar,MarginStatus,SoldProgress,money,pct,unitCost} from './finance-parts.jsx';
 import {SheetDialog} from './sheet-dialog.jsx';
 import {Empty,Notice,uuid} from './ui-common.jsx';
@@ -20,7 +20,7 @@ const STATUS_CLASS={open:'is-open',ready:'is-ready',soldout:'is-ok',closed:'is-n
 function StatusBadge({status}){
  return <span className={'ev-fin-badge '+(STATUS_CLASS[status]??'is-none')}>{status==='soldout'||status==='closed'?'✓ ':''}{CUT_STATUS[status]??status}</span>;
 }
-const ownModels=cut=>new Set(cut.models.filter(m=>!m.from_number).map(m=>m.model_id)).size;
+const ownModels=cut=>new Set(cut.models.filter(m=>!m.extra&&!m.from_number).map(m=>m.model_id)).size;
 function cutHint(cut,canClose){
  if(cut.status==='closed')return 'Cerrado: cuenta hasta el '+dayLabel(endOf(cut));
  if(cut.status==='soldout')return 'Se agotó: quedó cerrado solo';
@@ -114,6 +114,71 @@ function WaitingCard({waiting}){
  </section>;
 }
 
+// La producción se declara después de terminar las cargas del día. Nunca aumenta el catálogo.
+function RealProduction({cut,today,onSaved}){
+ const [form,setForm]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const request=useRef(null);
+ const sizes=[...new Set(cut.models.filter(m=>!m.extra&&!m.from_number).map(m=>m.size))];
+ const open=(op,size,b,other={})=>{
+  const models=cut.models.filter(m=>!m.extra&&!m.from_number&&m.size===size);
+  const tracked=models.reduce((sum,m)=>sum+Number(m.in),0);
+  request.current=uuid();setError('');
+  setForm({op,size,b,tracked,made:String(tracked),published:String(tracked),price:'',qty:'',amount:'',sold_day:today,reason:'',...other});
+ };
+ function field(key,label,type='number'){
+  return <label className="field"><span className="field-label">{label}</span><input type={type==='date'?'date':'text'} inputMode={type==='number'?'numeric':type==='money'?'decimal':undefined} min={type==='date'?cut.date:undefined} max={type==='date'?today:undefined} disabled={busy} value={form[key]} onChange={e=>{request.current=uuid();setError('');setForm({...form,[key]:e.target.value});}}/></label>;
+ }
+ async function save(e){
+  e.preventDefault();if(busy)return;
+  const {op,size,tracked,b}=form,entry={op,size,day:cut.date};
+  if(op==='batch'){
+   const price=parseMoney(form.price,{allowZero:false});
+   if(!/^\d+$/.test(form.made)||!/^\d+$/.test(form.published)||Number(form.made)<tracked||Number(form.published)>tracked||!price)return setError('Revisa las cantidades enteras y el precio por docena.');
+   Object.assign(entry,{made:Number(form.made),published:Number(form.published),price_cents:Number(price)});
+  }else if(op==='sale'){
+   const amount=parseMoney(form.amount,{allowZero:false});
+   if(!amount||!/^\d+$/.test(form.qty)||Number(form.qty)<1||Number(form.qty)>b.made-b.tracked-b.sold||!form.sold_day)return setError('Revisa la fecha, las prendas disponibles y el importe total.');
+   Object.assign(entry,{qty:Number(form.qty),sold_day:form.sold_day,amount_cents:Number(amount)});
+  }else{
+   if(!form.reason.trim())return setError('Escribe el motivo.');
+   Object.assign(entry,{sale:form.sale,reason:form.reason.trim()});
+  }
+  setBusy(true);
+  try{await saveProduction(entry,request.current);setForm(null);await onSaved('Corte actualizado. El stock publicado no cambió.');}
+  catch(err){setError(financeError(err,'No se pudo guardar. Revisa el corte.'));}finally{setBusy(false);}
+ }
+ return <section className="surface pad ev-fin-card">
+ <h2>Producción real y margen de seguridad</h2>
+ <p className="small-note">Por talla, sin incluir prendas trasladadas de cortes anteriores. Declara el total cuando hayas terminado de cargar la llegada.</p>
+ {sizes.map(size=>{
+  const b=cut.production?.find(x=>x.size_label===size);
+  if(!b)return <button key={size} type="button" className="button button-outline" onClick={()=>open('batch',size)}>Registrar producción · {size}</button>;
+  const left=b.made-b.tracked-b.sold;
+  return <div key={size} className="ev-fin-stack">
+   <h3>Talla {size} · {b.made} fabricadas</h3>
+   <Kpis label="Producción" items={[[ 'Publicadas al inicio',b.published,'Margen inicial · '+(b.made-b.published)],['Costo total',money(Math.round(b.made*b.cost_cents/12)),'Ficha de la talla'],['Venta potencial',money(Math.round(b.made*b.price_cents/12)),money(b.price_cents)+' por docena']]}/>
+   <p className="ev-fin-explain">{b.tracked} ya contabilizadas en el sistema · {b.sold} vendidas fuera del stock · {Math.max(0,left)} disponibles fuera del stock.</p>
+   {left<0&&<Notice type="error">Hay más prendas registradas que fabricadas. Revisa las últimas cargas de stock.</Notice>}
+   {left>0&&<button type="button" className="button button-primary" onClick={()=>open('sale',size,b)}>Registrar venta fuera del stock</button>}
+   {b.sales.length>0&&<ul className="ev-fin-exp-list">{b.sales.map(x=><li key={x.id}><span>{dayLabel(x.day)} · {x.qty} prendas {x.voided?'· anulada':''}</span><b>{money(x.amount)}</b>{!x.voided&&<button type="button" className="ev-section-link" onClick={()=>open('void',size,b,{sale:x.id,detail:dayLabel(x.day)+' · '+money(x.amount)})}>Anular</button>}</li>)}</ul>}
+  </div>;
+ })}
+ {form&&<SheetDialog open title={form.op==='batch'?'Producción real':form.op==='sale'?'Venta fuera del stock':'Anular venta adicional'} subtitle={cutTitle(cut)+' · '+form.size} icon="receipt" onClose={()=>setForm(null)} busy={busy} dirty onSubmit={save}
+ footer={<><button type="button" className="button button-outline" disabled={busy} onClick={()=>setForm(null)}>Cancelar</button><button type="submit" disabled={busy} className="button button-primary">{busy?'Guardando…':form.op==='void'?'Anular':'Guardar'}</button></>}>
+ <div className="ev-fin-form">
+ {form.op==='batch'?<>
+ <p>El corte ya cuenta {form.tracked} prendas de esta talla. Inclúyelas en el total. Solo se admite una declaración por talla y corte.</p>
+ {field('made','Total fabricado')}{field('published','Publicadas inicialmente')}{field('price','Precio por docena (Bs)','money')}
+ <p className="small-note">Margen inicial · {Math.max(0,Number(form.made)-Number(form.published))||0}. Fuera del stock por registrar · {Math.max(0,Number(form.made)-form.tracked)||0}.</p>
+ </>:form.op==='sale'?<>
+ <p>Máximo {form.b.made-form.b.tracked-form.b.sold} prendas. No repitas ventas del conteo ni pedidos. Incluye este efectivo o QR en el cierre del día.</p>
+ {field('sold_day','Fecha de venta','date')}{field('qty','Prendas vendidas')}{field('amount','Precio total de la venta (Bs)','money')}
+ </>:<><p>{form.detail} · Solo se puede anular antes del cierre del día.</p>{field('reason','Motivo','text')}</>}
+ {error&&<p className="form-error" role="alert">{error}</p>}
+ </div></SheetDialog>}
+ </section>;
+}
+
 function CutDetail({cut,cuts,canClose,today,onStart,onBack,onSelect,onClosed}){
  const [closing,setClosing]=useState(false);
  const margin=cutMargin(cut.revenue_known_cents,cut.cost_cents);
@@ -127,10 +192,11 @@ function CutDetail({cut,cuts,canClose,today,onStart,onBack,onSelect,onClosed}){
     {onStart&&<button type="button" className="ev-section-link ev-fin-link" aria-haspopup="dialog" onClick={onStart}>Cambiar inicio</button>}</div>
    {byNumber.length>1&&<div className="ev-fin-chips" role="group" aria-label="Elegir corte">{byNumber.map(x=><button type="button" key={x.date} className={'pill'+(x.date===cut.date?' active':'')} aria-pressed={x.date===cut.date} onClick={()=>onSelect(x.date)}>Corte {x.number}</button>)}</div>}
   </header>
+  {canClose&&!cut.closed_at&&<RealProduction cut={cut} today={today} onSaved={onClosed}/>}
   <Kpis label={'Resumen del corte '+cut.number} items={[['Llegaron',cut.in,cut.carried_in?cut.carried_in+' de cortes anteriores':null],['Vendidas',cut.sold,Math.floor(cut.percent)+' %'],['Quedan',cut.left,cut.passed?cut.passed+' pasaron al corte siguiente':null]]}/>
   <div className="ev-fin-sheet-grid">
    <section className="surface pad ev-fin-card" aria-labelledby="ev-cut-models">
-    <div className="ev-fin-card-head"><h2 id="ev-cut-models">Por modelo</h2><small>Vendidas = pedidos confirmados + ventas del conteo</small></div>
+    <div className="ev-fin-card-head"><h2 id="ev-cut-models">Por modelo</h2><small>Vendidas = pedidos + conteo + ventas adicionales</small></div>
     {cut.models.length?<div className="table-scroll"><table className="ev-size-table ev-fin-table"><thead><tr><th>Modelo</th><th>Llegaron</th><th>Vendidas</th><th>Quedan</th><th>Costo c/u</th><th>Ganancia</th></tr></thead>
      <tbody>{cut.models.map(m=>{const known=m.dozen_cost_cents!==null&&m.dozen_cost_cents!==undefined;
       return <tr key={m.model_id+':'+(m.from_number??'own')}><td>{m.name} · {m.size}{m.from_number&&<small className="ev-fin-from">del Corte {m.from_number}</small>}</td><td>{m.in}</td><td>{m.sold}</td>

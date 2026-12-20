@@ -450,3 +450,5 @@ export async function restoreAlerts(keys){
 }
 
 export const recordSalary=(entry,id)=>financeRpc('record_evalia_salary',{p_entry:entry,p_request_id:id},'No se pudo registrar el movimiento de sueldo.');
+
+export const saveProduction=(entry,requestId)=>financeRpc('save_evalia_production',{p_entry:entry,p_request_id:requestId},'No se pudo guardar la producción.');

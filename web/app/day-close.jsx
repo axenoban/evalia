@@ -94,7 +94,7 @@ function DayCloseForm({data,message,setMessage,onCount,onSaved}){
      </fieldset>
      <div className="field"><span className="field-label">1. Conteo</span>
       {correcting?<p className="ev-fin-explain">Ese cierre tiene <b>{plural(units,'prenda vendida','prendas vendidas')}</b> de las tallas de Evalia{otherUnits>0?' y '+plural(otherUnits,'prenda','prendas')+' de otras tallas':''}. Al corregir solo cambia el dinero.</p>
-       :units>0||otherUnits>0?<p className="ev-fin-explain">Desde {displayDate(pending.since)}: <b>{plural(units,'prenda vendida','prendas vendidas')}</b> de las tallas de Evalia ({owned}){otherUnits>0?<> y <b>{plural(otherUnits,'prenda','prendas')}</b> de otras tallas ({sizesList(others.sizes)})</>:''}.</p>
+       :units>0||otherUnits>0?<p className="ev-fin-explain">Incluye las ventas fuera del stock. Desde {displayDate(pending.since)}: <b>{plural(units,'prenda vendida','prendas vendidas')}</b> de las tallas de Evalia ({owned}){otherUnits>0?<> y <b>{plural(otherUnits,'prenda','prendas')}</b> de otras tallas ({sizesList(others.sizes)})</>:''}.</p>
        :<p className="ev-fin-explain is-warn">No hay ventas registradas desde el último cierre. Primero haz el «Conteo de feria».</p>}
       {!correcting&&onCount&&<button type="button" className="ev-section-link ev-fin-count-link" onClick={onCount}>{units>0?'Revisar conteo':'Ir al conteo'}</button>}
      </div>

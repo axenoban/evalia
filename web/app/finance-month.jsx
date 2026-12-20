@@ -203,6 +203,35 @@ function SalarySheet({item,start,onClose,onSaved}){
  {error&&<p className="form-error" role="alert">{error}</p>}</div></SheetDialog>;
 }
 
+function FairSummary({data}){
+ const t=data.trade;
+ if(!t)return null;
+ const cost=Number(t.cost),sales=Number(t.sales),expenses=Number(data.expenses.evalia_cents),loan=Number(data.plan.loan_cents);
+ const confirmed=Number(data.orders.revenue_cents)+Number(data.fair.cash_cents);
+ const other=expenses+loan+Number(data.plan.loss_before_cents);
+ return <section className="surface pad ev-fin-card">
+  <h2>Ventas del periodo · pedidos y feria</h2>
+  <p className="small-note">Por fecha de registro en Bolivia. Los pedidos cuentan al confirmarse, aunque falte cobrar. El conteo físico usa precio de lista y las ventas adicionales usan su importe registrado.</p>
+  {t.days.map(d=><details key={d.d} className="ev-trade-day"><summary>{dayLabel(d.d)} · {d.units} prendas · {money(d.sales)}</summary>
+   <div className="ev-fin-lines"><div><span>Pedidos</span><b>{money(d.orders)}</b></div><div><span>Venta física del conteo</span><b>{money(d.physical)}</b></div><div><span>Fuera del stock ({d.extras})</span><b>{money(d.extra)}</b></div></div></details>)}
+  <div className="ev-fin-lines ev-fin-formula">
+   <div className="ev-fin-total"><span>Total vendido estimado · {t.sold} prendas</span><b>{money(sales)}</b></div>
+   <div><span>− Producción del periodo · {t.made} prendas</span><b>{t.missing?'Falta ficha':money(cost)}</b></div>
+   {!t.missing&&<><div><span>Tras recuperar producción</span><b>{money(sales-cost)}</b></div>
+   <div><span>− Gastos de Evalia</span><b>{money(expenses)}</b></div>
+   <div><span>− Banco</span><b>{money(loan)}</b></div>
+   {data.plan.loss_before_cents>0&&<div><span>− Pérdida previa</span><b>{money(data.plan.loss_before_cents)}</b></div>}
+   <div className="ev-fin-total"><span>Saldo proyectado antes de socios</span><b>{money(sales-cost-other)}</b></div></>}
+   <div><span>Por cobrar en pedidos</span><b>{money(data.orders.pending_cents)}</b></div>
+   <div><span>Feria pendiente de cierre</span><b>{money(data.fair.open_list_cents)}</b></div>
+   <div><span>Cobros confirmados</span><b>{money(confirmed)}</b></div>
+   {!t.missing&&<div className="ev-fin-total"><span>Saldo con cobros confirmados tras cubrir producción y obligaciones</span><b>{money(confirmed-cost-other)}</b></div>}
+  </div>
+  <p className="small-note">El saldo proyectado supone cobrar todas las ventas. Incluye el costo de la producción del periodo, incluso lo que quede en stock. Los gastos y el banco se descuentan una vez en el mes. No sumes esta vista al resultado por cobros de abajo.</p>
+  {!t.declared&&<p className="small-note">Hasta declarar producción en Cortes, se usan las entradas de inventario.</p>}
+ </section>;
+}
+
 function MonthBody({data,onExpenses,onClosed,onNames}){
  const {ask}=useConfirmation();
  const plan=data.plan,closed=Boolean(data.closed),saved=data.close??null;
@@ -244,8 +273,9 @@ function MonthBody({data,onExpenses,onClosed,onNames}){
   <div className="ev-fin-toolbar"><p className="small-note">Periodo <b>{periodLabel(data.period.start,data.period.end)}</b>{closed?' · cerrado el '+dayLabel(boliviaDayOf(data.closed_at),{year:true}):ended?' · terminó: ya se puede cerrar':' · se cierra desde el '+dayLabel(openFrom,{year:true})}.{sizes?' Cuenta solo las tallas de Evalia: '+sizes+'.':''}</p></div>
   <div className="ev-fin-sheet-grid">
    <div className="ev-fin-stack">
+    <FairSummary data={data}/>
     <section className="surface pad ev-fin-card" aria-labelledby="ev-month-result">
-     <h2 id="ev-month-result">Resultado antes de banco y socios</h2>
+     <h2 id="ev-month-result">Detalle por cobros y estimación de feria</h2>
      <div className="ev-fin-lines ev-fin-formula">
       <div><span>Pedidos cobrados ({orders.count})</span><b>{money(orders.revenue_cents)}</b></div>
       {Number(orders.pending_cents)>0&&<p className="small-note">Aún por cobrar: {money(orders.pending_cents)} de {orders.pending_orders} {orders.pending_orders===1?'pedido':'pedidos'}. Entran el mes en que se cobren.</p>}
@@ -265,7 +295,7 @@ function MonthBody({data,onExpenses,onClosed,onNames}){
       <div><span>Resultado con cobros confirmados</span><b>{money(plan.confirmed_cents)}</b></div>
       <div><span>− Cuota bancaria</span><b>− {money(plan.loan_cents)}</b></div>
       <div><span>− Pérdida anterior</span><b>− {money(plan.loss_before_cents)}</b></div>
-      <div className="ev-fin-total"><span>Antes de sueldos</span><b>{money(plan.confirmed_cents-plan.loan_cents-plan.loss_before_cents)}</b></div>
+      <div className="ev-fin-total"><span>Antes de sueldos con reposición protegida</span><b>{money(plan.before_salary_cents??(plan.confirmed_cents-plan.loan_cents-plan.loss_before_cents))}</b></div>
       <p className="small-note">Compras de producción {money(plan.production_cents)}. Ya se aplica el costo por talla. La cuota se descuenta completa para calcular el dinero repartible.</p>
      </div>
      {unknown&&<p className="ev-fin-explain is-warn">{data.unknown_units} prendas vendidas sin costo: carga la ficha de su talla en «Costos por talla». El mes no se puede cerrar mientras falte.</p>}

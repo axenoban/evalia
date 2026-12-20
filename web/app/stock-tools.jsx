@@ -58,7 +58,7 @@ export function StockArrival({data,onSave,onRegisterModel,busy}){
  return <section className="surface pad ev-stock-tool" aria-label="Cargar llegada">
   <header className="ev-stock-tool-head"><div><h2><span className="ev-head-icon" aria-hidden="true"><UiIcon name="arrival"/></span> Cargar llegada</h2>
    <p className="small-note">Escribe lo que llegó de cada modelo (docenas y, si hay, prendas sueltas). Revisa los totales por talla contra la nota del proveedor y guarda todo junto.</p>
-   <p className="small-note">Cada día con llegada de tallas de Evalia abre un corte nuevo en Finanzas (varias cargas del mismo día van al mismo corte). El costo de estas prendas queda fijo con las fichas de su talla de hoy.</p></div>
+   <p className="small-note">Carga solo lo que puedes publicar. Luego declara el total fabricado en Finanzas → Cortes → Producción real. Cada día con llegada de tallas de Evalia abre un corte nuevo en Finanzas (varias cargas del mismo día van al mismo corte). El costo de estas prendas queda fijo con las fichas de su talla de hoy.</p></div>
    {onRegisterModel&&<button type="button" className="button button-outline" disabled={busy} onClick={onRegisterModel}>＋ Modelo nuevo</button>}
   </header>
   <Filters sizes={sizes} size={size} setSize={setSize} search={search} setSearch={setSearch} label="Buscar modelo de la llegada"/>
