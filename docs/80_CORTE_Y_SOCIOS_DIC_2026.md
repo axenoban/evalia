@@ -208,3 +208,7 @@ El servidor aplica las mismas reglas. Las 5 tablas nuevas tienen RLS sin políti
 - **QA Supabase:** migración `corte_tallas_evalia` aplicada, y luego `corte_tallas_evalia_ventas_pendientes` con la versión final de `cut_flows`. Huella de las 14 funciones nuevas o cambiadas, columnas y restricciones igual a la base local hecha con el archivo. 84 funciones `security definer`, ninguna ejecutable por `anon`, todas con `search_path` vacío. Inicio 18-12-2026, tallas `{M}`, ningún modelo de otra talla en los cortes y 0 prendas sin asignar.
 - **Pruebas Node:** 348/348. **Compilación** de Next sin errores.
 - **Navegador**, simulador con datos sintéticos, a 360, 768 y 1280 px: Cortes, detalle, Cerrar corte, Inicio de los cortes, Tallas de Evalia, tarjeta de espera, Cierre del día y Mes y socios. Sin desbordes, sin errores de consola y sin botones menores a 44 px.
+
+## 10. Saldos archivados antes del inicio (19-12-2026)
+
+El archivo conserva existencias históricas. El primer corte excluye los modelos archivados antes de la medianoche boliviana de inicio sin movimientos de unidades ni pedidos activos o completados desde entonces. Si se archiva un modelo durante el corte, sus ventas se conservan. La corrección solo cambia la lectura de lotes en `evalia_security.cut_flows()`. No modifica inventario, pagos ni cierres. La prueba 109 añade cuatro regresiones para archivo y actividad.

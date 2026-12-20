@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
-select plan(116);
+select plan(120);
 -- Corte y socios (19-12-2026). Escenario y cifras SINTÉTICAS (no son datos del negocio): inicio el 03-11-2026 para tener
 -- un periodo ya terminado. Modelo A talla M (120 Bs la docena) y modelo B talla L (60 Bs la docena).
 -- Índice de un solo propietario: si la base ya tiene uno, se usa este de prueba (todo se revierte al final).
@@ -319,6 +319,21 @@ select is((select string_agg(units||'/'||(lot_no is not null)||'/'||revenue_cent
 select is((select remaining from fl where model_id='b1090000-0000-4000-8000-0000000000c9' and row_kind='lot'),6,'de la llegada quedan 6, igual que el stock');
 select is((select string_agg(units||'/'||(lot_no is not null)||'/'||revenue_cents,',' order by lot_no nulls last) from fl
  where model_id='b1090000-0000-4000-8000-0000000000d9' and row_kind='alloc'),'6/true/6000,2/false/2000','lo que nunca tuvo stock queda sin asignar');
+-- El saldo de un modelo archivado antes del inicio no es una llegada.
+insert into public.models(id,name,size_label,price_dozen_bs,is_active,archived_at,archived_by)
+select 'b1090000-0000-4000-8000-0000000000e9','Blusa 109 histórica','M',120,false,
+ evalia_security.bolivia_start(cuts_start_date)-interval '1 second','b1090000-0000-4000-8000-000000000001' from public.finance_settings;
+update public.model_inventory set on_hand=72 where model_id='b1090000-0000-4000-8000-0000000000e9';
+select is((select count(*) from evalia_security.cut_flows() where model_id='b1090000-0000-4000-8000-0000000000e9'),0::bigint,'archivo anterior sin actividad: no hay lote ni traspaso');
+update public.models set archived_at=(select evalia_security.bolivia_start(cuts_start_date) from public.finance_settings)
+ where id='b1090000-0000-4000-8000-0000000000e9';
+select is((select remaining from evalia_security.cut_flows() where model_id='b1090000-0000-4000-8000-0000000000e9' and row_kind='lot'),72,'archivo justo al inicio: se conserva saldo');
+update public.models set is_active=false,archived_at=now(),archived_by='b1090000-0000-4000-8000-000000000001'
+ where id='b1090000-0000-4000-8000-0000000000c9';
+select is((select sum(units) from evalia_security.cut_flows() where model_id='b1090000-0000-4000-8000-0000000000c9' and row_kind='alloc'),6::bigint,'archivo después de la venta: conserva pedido');
+update public.models set archived_at=(select evalia_security.bolivia_start(cuts_start_date)-interval '1 day' from public.finance_settings)
+ where id='b1090000-0000-4000-8000-0000000000c9';
+select is((select remaining from evalia_security.cut_flows() where model_id='b1090000-0000-4000-8000-0000000000c9' and row_kind='lot'),6,'actividad posterior al archivo anterior: conserva llegada y venta');
 reset role;
 select * from finish();
 rollback;
