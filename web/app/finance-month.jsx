@@ -78,12 +78,13 @@ function ExpenseSheet({period,today,onClose,onSaved}){
  const cents=parseMoney(draft.amount,{allowZero:false}),concept=draft.concept.trim();
  const minDate=period.open_start,dateOk=Boolean(draft.spent_on)&&draft.spent_on>=minDate&&draft.spent_on<=today;
  const split=cents===null?null:sharedSplit(cents);
+ const suggested=productionWords.test(concept)?'production':/\b(banco|cuota bancaria|préstamo)\b/i.test(concept)?'loan':/vivienda/i.test(concept)?'home':/tienda/i.test(concept)?'store':/internet/i.test(concept)?'internet':/\bluz\b/i.test(concept)?'power':/\bagua\b/i.test(concept)?'water':null;
  const recurring=shareable.includes(draft.category)||draft.category==='store';
  const forced=['store','production','loan'].includes(draft.category);
  const misclassified=draft.category!=='production'&&productionWords.test(concept);
  function changeCategory(category){
   const preset=defaults[category]||'';
-  set({category,kind:shareable.includes(category)?'shared':'evalia',concept:!concept||Object.values(defaults).includes(concept)?preset:concept,amount:category==='loan'?'1700':draft.category==='loan'?'':draft.amount});
+  set({category,kind:shareable.includes(category)?'shared':'evalia',concept:!concept||Object.values(defaults).includes(concept)?preset:concept,amount:category==='loan'?(draft.amount||'1700'):draft.category==='loan'&&draft.amount==='1700'?'':draft.amount});
  }
  const dirty=Boolean(concept||draft.amount);
  async function save(e){
@@ -110,7 +111,7 @@ function ExpenseSheet({period,today,onClose,onSaved}){
    <label className="field"><span className="field-label">Concepto</span><input value={draft.concept} list="ev-exp-suggestions" maxLength={80} placeholder="Ej. Luz de diciembre" disabled={busy} aria-invalid={tried&&!concept?true:undefined} onChange={e=>set({concept:e.target.value})}/>
     {tried&&!concept&&<small className="form-error">Escribe el concepto.</small>}</label>
    <datalist id="ev-exp-suggestions">{SUGGESTIONS.map(s=><option key={s} value={s}/>)}</datalist>
-   {misclassified&&<button type="button" className="button button-outline" disabled={busy} onClick={()=>changeCategory('production')}>Es un insumo · pasar a producción</button>}
+   {suggested&&suggested!==draft.category&&<button type="button" className="button button-outline" disabled={busy} onClick={()=>changeCategory(suggested)}>Usar categoría · {categories[suggested]}</button>}
    {draft.category==='operation'&&<p className="small-note">Para vivienda, tienda, luz, agua, internet o banco elige su categoría arriba.</p>}
    <label className="field"><span className="field-label">Monto (Bs)</span><input inputMode="decimal" value={draft.amount} placeholder="Ej. 170" disabled={busy} aria-invalid={tried&&cents===null?true:undefined} onChange={e=>set({amount:e.target.value})}/>
     {tried&&cents===null&&<small className="form-error">Monto mayor que 0, con hasta 2 decimales.</small>}</label>
@@ -136,7 +137,7 @@ function VoidSheet({item,onClose,onSaved}){
   finally{setBusy(false);}
  }
  return <SheetDialog open onClose={onClose} title="Anular movimiento" subtitle={item.concept+' · '+money(item.amount_cents)} icon="close" dirty={Boolean(reason.trim())} busy={busy} onSubmit={save}
-  footer={<><button type="button" className="button button-outline" disabled={busy} onClick={onClose}>Cancelar</button><button type="submit" className="button button-primary" disabled={busy}>{busy?'Anulando…':'Anular gasto'}</button></>}>
+  footer={<><button type="button" className="button button-outline" disabled={busy} onClick={onClose}>Cancelar</button><button type="submit" className="button button-primary" disabled={busy}>{busy?'Anulando…':'Anular movimiento'}</button></>}>
   <div className="ev-fin-form">
    <p className="small-note">El movimiento queda en la lista como anulado y se excluye del cálculo. Solo se puede anular mientras el mes está abierto.</p>
    <label className="field"><span className="field-label">Motivo</span><input value={reason} maxLength={200} placeholder="Ej. Anotado dos veces" disabled={busy} onChange={e=>{setReason(e.target.value);setError('');}}/></label>
@@ -258,7 +259,7 @@ function MonthBody({data,onExpenses,onClosed,onNames}){
       <div><span>− Costo de lo vendido y cobrado</span><b>− {money(data.cost_cents)}</b></div>
       <div className="ev-fin-total"><span>= Ganancia bruta</span><b>{money(data.gross_cents)}</b></div>
       <div><span>− Gastos de Evalia ({ex.count})</span><b>− {money(ex.evalia_cents)}</b></div>
-      <p className="small-note">Incluye el 50 % de los compartidos ({money(ex.shared_cents)}). {onExpenses&&!closed&&<button type="button" className="ev-section-link" onClick={onExpenses}>Ver gastos</button>}</p>
+      <p className="small-note">Incluye el 50 % de los compartidos ({money(ex.shared_cents)}). {onExpenses&&!closed&&<button type="button" className="ev-section-link" onClick={onExpenses}>Ver movimientos</button>}</p>
       <div className="ev-fin-total"><span>= Resultado operativo</span><b className={net<0?'ev-fin-warn':''}>{money(data.net_cents)}</b></div>
       <div><span>Margen operativo</span><b>{pct(netMargin)}</b></div>
       <div><span>Resultado con cobros confirmados</span><b>{money(plan.confirmed_cents)}</b></div>

@@ -198,7 +198,7 @@ test('Finanzas: una ficha por talla con versión, historial y sin cambios perdid
  assert.match(ui,/can_edit/);
  // Corte y socios reemplaza las pestañas deshabilitadas de Caja y Reparto: cada pestaña según su acceso.
  assert.doesNotMatch(ui,/Caja <small>|Reparto a socios <small>/);
- for(const label of ['Costos por talla','Precio de la tela','Cortes','Gastos','Mes y socios'])assert.ok(ui.includes("'"+label+"'"),label);
+ for(const label of ['Costos por talla','Precio de la tela','Cortes','Movimientos','Mes y socios'])assert.ok(ui.includes("'"+label+"'"),label);
  assert.match(ui,/id==='expenses'\?can\('gastos'\):id==='month'\?owner:can\('vercostos'\)/);
  // El costo por modelo se calcula en el servidor desde la talla; ya no se escribe en Cargar llegada.
  assert.match(costSql,/create or replace function evalia_security\.sync_size_model_costs\(p_size text, p_actor uuid\) returns integer/);

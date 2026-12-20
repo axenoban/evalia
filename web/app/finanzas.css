@@ -193,3 +193,8 @@
  .ev-fin-result-top div:last-child{grid-column:1/-1}
 }
 @media (max-width:420px){.ev-fin-mode{grid-template-columns:1fr}.ev-fin-cut-grid{gap:8px}}
+
+.ev-fin-form .field select{width:100%;max-width:100%;min-width:0;min-height:46px;padding:10px 12px;color:var(--ink);background:white;border:1px solid #d5cbd0;border-radius:12px;font:inherit}
+.ev-fin-pay .button{width:100%;min-height:44px;white-space:normal}
+.ev-fin-pay .ev-fin-lines>div{flex-wrap:wrap;gap:4px 12px}
+.ev-fin-pay .ev-fin-lines b{overflow-wrap:anywhere}
