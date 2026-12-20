@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {ACCESS_ACTIONS,ACCESS_KEYS,normalizePermissions} from '../web/lib/access.js';
 import {CUT_READY_PERCENT,PAYOUT_PERCENT,PAYOUT_PERCENT_HIGH,addDays,boliviaDayOf,closePreview,cutMargin,dayLabel,fairDateChoices,
- financeError,parseMoney,payoutPlan,periodLabel,sharedSplit,sortCuts} from '../web/lib/finance-period.js';
+ salaryPreview,financeError,parseMoney,payoutPlan,periodLabel,sharedSplit,sortCuts} from '../web/lib/finance-period.js';
 
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const sql=read('supabase/migrations/20261219130000_corte_y_socios.sql');
@@ -192,4 +192,18 @@ test('ajuste de cortes: solo tallas de Evalia, inicio el 18-12 y cierre cuando d
  assert.match(read('web/app/finance-cuts.jsx'),/closeCut\(cut\.date,requestId\.current,end\)/);
  assert.match(read('web/app/day-close.jsx'),/othersCents:Number\(otherCents\)/);
  assert.match(read('web/lib/api.js'),/p_others_cents:othersCents/);
+});
+
+test('sueldos: prioridad, límite de caja, utilidad y anticipos sin duplicación',()=>{
+ const plan={percent:40,confirmed_cents:1000000,loan_cents:0,base_cents:300000,
+  partners:[{salary_cents:350000,salary_due_cents:250000},{salary_cents:350000,salary_due_cents:350000}]};
+ const full=salaryPreview(plan,1000000n,100000n);
+ assert.deepEqual(full.paid,[310000n,410000n]);
+ assert.equal(full.keep,180000n);
+ const short=salaryPreview(plan,500000n,200000n);
+ assert.deepEqual(short.paid,[125000n,175000n]);
+ assert.deepEqual(short.carry,[0n,0n]);
+ assert.equal(short.share,0n);
+ assert.equal(salaryPreview({...plan,percent:50},900000n,0n).share,75000n);
+ assert.equal(salaryPreview(plan,600000n,600000n).total,0n);
 });

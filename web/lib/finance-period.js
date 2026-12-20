@@ -96,3 +96,19 @@ export function financeError(error,fallback){
  if(error?.code==='42501')return 'Tu cuenta no tiene este acceso. Pide al propietario que revise tus accesos.';
  return error?.message||fallback;
 }
+
+// Replica settle_payroll. La caja es el saldo real después de los anticipos.
+export function salaryPreview(plan,cash,reserve){
+ const free=BigInt(cash)-BigInt(reserve);
+ const due=plan.partners.map(p=>BigInt(p.salary_due_cents));
+ const salary=payoutPlan(due,cash,reserve);
+ const left=free-due.reduce((s,d)=>s+(d>0n?d:0n),0n);
+ const base=BigInt(plan.base_cents);
+ const surplus=left<base?left:base;
+ const share=(surplus>0n?surplus:0n)*BigInt(plan.percent)/200n;
+ const balances=due.map(d=>(d<0n?d:0n)+share);
+ const paid=balances.map((b,i)=>salary.paid[i]+(b>0n?b:0n));
+ const gross=plan.partners.reduce((s,p,i)=>s+BigInt(p.salary_cents)-(due[i]>0n?due[i]-salary.paid[i]:0n)+share,0n);
+ return {paid,total:paid[0]+paid[1],free,share,salaries:salary.paid,short:salary.short,
+  carry:balances.map(b=>b<0n?b:0n),keep:BigInt(plan.confirmed_cents)-BigInt(plan.loan_cents)-gross};
+}

@@ -448,3 +448,5 @@ export async function restoreAlerts(keys){
  const {error}=await client().from('alert_dismissals').delete().in('alert_key',keys);
  if(error)throw new Error('No se pudo reactivar el aviso: '+error.message);
 }
+
+export const recordSalary=(entry,id)=>financeRpc('record_evalia_salary',{p_entry:entry,p_request_id:id},'No se pudo registrar el movimiento de sueldo.');
